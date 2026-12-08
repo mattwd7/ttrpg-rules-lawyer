@@ -18,11 +18,11 @@ Rules lookups during play (phone, browser, Google) interrupt the game's flow, es
 
 | Decision | Choice |
 |---|---|
-| App Store name | **Rules Lawyer: Live 5E Rules** (27 characters; the App Store limit is 30) |
-| App Store subtitle | **Live 5E Rules Reference** |
+| App Store name | **TTRPG Rules Lawyer** (18 characters; the App Store limit is 30). Broad enough for other game systems later. |
+| App Store subtitle | **Live 5E Rules Reference**, naming the only system v1 supports so 5E players can find it and other players aren't misled. Revisit when a second system ships. |
 | Home screen name | **Rules Lawyer** |
 | Distribution | Undecided (personal first, possibly public later). Designed to be public-ready from day one. |
-| Ruleset in v1 | 5E 2014 rules, SRD 5.1 (CC-BY-4.0) |
+| Ruleset in v1 | 5E 2014 rules, SRD 5.1 (CC-BY-4.0). This is an in-app default (the `ruleset` value `5e-2014`), not part of the branding. |
 | Platform | iPad only, iPadOS 26+, SwiftUI, Swift 6 |
 | Detection model | Always-on listening; every detected term surfaces; users mute noisy terms |
 | Explicit requests | Voice command "Rules Lawyer, …", detected in the app's own transcript (not Siri) |
@@ -210,7 +210,7 @@ In v1, `ruleset` is either `5e-2014` or `any`; later versions add values such as
 3. **Sound-alike matching.** Phonetic matching (Double Metaphone) catches transcription errors. Ambient matching applies it only to entries displayed as `card`. Voice commands apply it to any entry.
 4. **Ambiguous words.** If one spoken phrase matches several terms (for example, the Light spell and the Light weapon property), they form one feed item listing every matching category. The reader shows a switcher.
 5. **Muted terms.** Muted term keys are dropped from ambient detection.
-6. **Cooldown.** Hearing a term already in the feed within 2 minutes of when it last surfaced only increments its heard count. After the cooldown, the term surfaces again and moves to the top, or joins the "N new" queue if the feed is frozen.
+6. **Repeat mentions.** Hearing a term that's already in the feed moves it to the top immediately and increments its heard count. There is no cooldown, so the most recently mentioned term is always first. If the feed is frozen, the move waits in the "N new" queue and applies when the feed resumes.
 
 ### Voice command
 
@@ -218,7 +218,7 @@ In v1, `ruleset` is either `5e-2014` or `any`; later versions add values such as
 - **The request** is the rest of the same segment after the wake phrase. If that's empty, the request is the next finalized segment, as long as it arrives within 4 seconds.
 - **Parsing.** Filler phrases are stripped ("look up," "show me," "pull up," "what is," "what does," "what's," "the"). Category words ("spell," "condition," "action," "feat," "item," "weapon," "property," "rule") narrow the search to that category.
 - **Resolution.** The request is matched against the full index, including muted terms, with sound-alike matching on.
-  - **If a term is found:** a full feed item appears at the top, highlighted gold and labeled "asked." It opens in the reader **even if the feed is frozen** and ignores the cooldown. A short chime plays (the chime can be turned off). A muted term appears this one time and stays muted for ambient detection.
+  - **If a term is found:** a full feed item appears at the top, highlighted gold and labeled "asked." It opens in the reader **even if the feed is frozen**. A short chime plays (the chime can be turned off). A muted term appears this one time and stays muted for ambient detection.
   - **If no term is found:** a "Couldn't find '…'" item appears, with **Add manually** and **Fill with AI** actions. Fill with AI requires an internet connection.
   - **If the wake phrase is followed by nothing usable:** nothing happens. This keeps casual uses like "don't be such a rules lawyer" harmless.
 
@@ -278,7 +278,7 @@ The app is split into local Swift packages, each with a single job:
 |---|---|---|
 | `RulesContent` | Pure Swift | Pack and entry models (Codable), schema validation, normalization, term keys, collision and priority resolution |
 | `TermMatcher` | Pure Swift | Index construction, derivative generation, trie matching, phonetic matching, wake-phrase detection and request parsing, mute filtering → `Detection` events |
-| `Feed` | Pure Swift | Feed state: ordering, pins, cooldown, freeze and resume, "N new" queue, grouping chips into rows. Takes an injectable clock. |
+| `Feed` | Pure Swift | Feed state: ordering and repeat mentions, pins, freeze and resume, "N new" queue, grouping chips into rows. Takes an injectable clock. |
 | `Listening` | Apple frameworks | Audio session and engine, the `TranscriptionEngine` protocol and its implementations, a stream of finalized segments, interruption and route handling |
 | `PackStore` | GRDB / SQLite | Persists packs, entries, mutes, pins, and settings; FTS5 search; imports through `RulesContent` validation |
 | `AIFill` | Network | The `EntryFillProvider` protocol and the Claude and Gemini implementations, Keychain access, schema-constrained requests |
@@ -330,7 +330,7 @@ Development is test-first. Tests check observable behavior using real objects; t
   - "don't be such a rules lawyer" produces nothing.
   - Muted terms are excluded from ambient detection but still appear for commands.
 - **`RulesContent`:** valid and invalid fixture packs, checked against the exact expected errors. Tests also cover normalization, term keys, and collision priority.
-- **`Feed`:** a controllable clock drives freezing, idle resume, cooldown, pins, the "N new" queue, command breakthrough, and chip grouping.
+- **`Feed`:** a controllable clock drives freezing, idle resume, repeat mentions moving to the top (including while frozen), pins, the "N new" queue, command breakthrough, and chip grouping.
 - **`PackStore`:** a real in-memory SQLite database. Tests cover import, replacing an older version, enable and disable, priority, FTS search, and mute and pin persistence across a pack update.
 - **`AIFill`:** a local stub HTTP server returns canned provider responses. The real decoding and validation are tested, along with error mapping.
 - **End-to-end pipeline:** a fake `TranscriptionEngine` replays a recorded-session transcript through the real `TermMatcher`, `Feed`, and `PackStore`.
@@ -376,6 +376,6 @@ Development is test-first. Tests check observable behavior using real objects; t
 | Whether `SpeechTranscriber` supports custom vocabulary on current iPadOS | Not supported as of iPadOS 26 docs; iPadOS 27 changes unverified | Recheck docs before phase 2 |
 | Shipping non-SRD spoken names (for example "Melf's") as hidden aliases | About 70% acceptable for public release | Review before going public; remove from the bundled overlay if needed |
 | AI fill fetching published rules text in a public App Store build | About 60% acceptable with the user's own key and user-initiated requests | Review before going public |
-| "Rules Lawyer" name availability on the App Store | About 60% available | Reserve the name in App Store Connect early |
+| "TTRPG Rules Lawyer" name availability on the App Store | About 75% available (more distinctive than "Rules Lawyer") | Reserve the name in App Store Connect early |
 | License of the `5e-database` source data | Unverified | Check before phase 1; otherwise convert from the SRD 5.1 PDF |
 | Provider APIs for structured output and web search | Believed available on both; details unverified as of this date | Recheck before phase 7 |
