@@ -5,27 +5,60 @@ import Observation
 import RulesContent
 import TermMatcher
 
+/// The settings in Settings → Listening that change how a session behaves.
+public struct ListeningSettings: Equatable, Sendable {
+    public var commandsEnabled: Bool
+    public var chimeEnabled: Bool
+    /// Seconds without a touch before a held feed resumes.
+    public var resumeAfter: TimeInterval
+
+    public init(commandsEnabled: Bool = true, chimeEnabled: Bool = true, resumeAfter: TimeInterval = 20) {
+        self.commandsEnabled = commandsEnabled
+        self.chimeEnabled = chimeEnabled
+        self.resumeAfter = resumeAfter
+    }
+}
+
 /// The live pipeline: transcript events go to the matcher, detections go to the feed, and segments go to the strip.
 @MainActor
 @Observable
 public final class SessionModel {
     public private(set) var feed = FeedModel()
     public private(set) var transcript = TranscriptBuffer()
+    public private(set) var muteToast: MuteToast?
+    public private(set) var device = DeviceConditions()
     public let listening: ListeningController
     public let library: ContentLibrary
+    public var settings = ListeningSettings() {
+        didSet { applySettings() }
+    }
+    private var preferences: TermPreferences
     @ObservationIgnored private var detector: DetectionEngine
+    @ObservationIgnored private let store: any TermPreferencesStore
     @ObservationIgnored private let now: @MainActor () -> Date
+    @ObservationIgnored private let chime: @MainActor () -> Void
 
     public init(
         library: ContentLibrary,
         engine: any TranscriptionEngine,
+        preferences store: any TermPreferencesStore = NoPreferencesStore(),
         now: @escaping @MainActor () -> Date = { Date() },
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        chime: @escaping @MainActor () -> Void = {}
     ) {
+        let saved = store.load()
         self.library = library
-        self.detector = DetectionEngine(index: library.index)
+        self.store = store
+        self.preferences = saved
+        self.detector = DetectionEngine(index: library.index, muted: saved.muted)
         self.listening = ListeningController(engine: engine, sleep: sleep)
         self.now = now
+        self.chime = chime
+        let at = now()
+        for keys in preferences.pinned where !library.entries(for: keys).isEmpty {
+            feed.pin(.terms(keys), displaySize: library.displaySize(for: keys), at: at)
+        }
+        applySettings()
         listening.onEvent = { [weak self] event in self?.handle(event) }
         listening.onStatusChange = { [weak self] status in
             // In-progress text from a session that ended (pause, interruption, restart) must not reappear later.
@@ -44,14 +77,21 @@ public final class SessionModel {
                 feed.apply(detection, at: at)
             }
             transcript.append(segment, at: at)
+            if settings.chimeEnabled, segment.detections.contains(where: { if case .asked = $0 { true } else { false } }) {
+                chime()
+            }
         }
     }
 
-    /// Call about once a second: resumes a held feed after the idle period and drops old transcript lines.
+    /// Call about once a second: resumes a held feed after the idle period, drops old transcript lines,
+    /// and hides the mute message after five seconds.
     public func tick() {
         let at = now()
         feed.tick(now: at)
         transcript.prune(now: at)
+        if let muteToast, at.timeIntervalSince(muteToast.shownAt) >= MuteToast.duration {
+            self.muteToast = nil
+        }
     }
 
     public func performListeningAction() async {
@@ -64,6 +104,8 @@ public final class SessionModel {
         }
     }
 
+    // MARK: Feed
+
     /// Opens an item in the reader. Like any touch, this holds the feed.
     public func select(_ key: FeedItemKey) {
         feed.select(key, at: now())
@@ -75,6 +117,7 @@ public final class SessionModel {
         select(.terms(keys))
     }
 
+    /// Any touch on the list or reader holds the feed.
     public func touch() {
         feed.touch(at: now())
     }
@@ -82,6 +125,87 @@ public final class SessionModel {
     public func showNew() {
         feed.showNew()
     }
+
+    /// Removes everything except pinned items.
+    public func clearFeed() {
+        feed.clear()
+    }
+
+    // MARK: Pins
+
+    public func isPinned(_ key: FeedItemKey) -> Bool {
+        feed.pinned.contains { $0.id == key }
+    }
+
+    public func pin(_ key: FeedItemKey) {
+        guard case .terms(let keys) = key, !isPinned(key) else { return }
+        feed.pin(key, displaySize: library.displaySize(for: keys), at: now())
+        preferences.pinned.removeAll { $0 == keys }
+        preferences.pinned.append(keys)
+        store.save(preferences)
+    }
+
+    public func unpin(_ key: FeedItemKey) {
+        guard case .terms(let keys) = key else { return }
+        feed.unpin(key)
+        preferences.pinned.removeAll { $0 == keys }
+        store.save(preferences)
+    }
+
+    // MARK: Mutes
+
+    public func isMuted(_ term: TermKey) -> Bool {
+        preferences.muted.contains(term)
+    }
+
+    /// Stops automatic detection of these terms and removes them from the feed. Voice commands still find them.
+    public func mute(_ terms: Set<TermKey>) {
+        let newTerms = terms.subtracting(preferences.muted)
+        guard !newTerms.isEmpty else { return }
+        var removed: [RemovedTerm] = []
+        for term in newTerms.sorted() {
+            if let record = feed.removeTerm(term) { removed.append(record) }
+        }
+        preferences.muted.formUnion(newTerms)
+        detector.muted = preferences.muted
+        store.save(preferences)
+        let names = library.entries(for: newTerms).map(\.labelWithCategory)
+        muteToast = MuteToast(
+            message: "Muted \(ListFormatter.localizedString(byJoining: names)) for automatic detection.",
+            terms: newTerms,
+            removed: removed,
+            shownAt: now()
+        )
+    }
+
+    /// Undoes the mute in the current mute message.
+    public func undoMute() {
+        guard let muteToast else { return }
+        for record in muteToast.removed.reversed() {
+            feed.undoRemove(record)
+        }
+        unmute(muteToast.terms)
+        self.muteToast = nil
+    }
+
+    public func unmute(_ terms: Set<TermKey>) {
+        preferences.muted.subtract(terms)
+        detector.muted = preferences.muted
+        store.save(preferences)
+    }
+
+    // MARK: Device
+
+    /// Shows battery and heat banners, and pauses listening when the iPad is critically hot.
+    public func updateDevice(_ conditions: DeviceConditions) async {
+        device = conditions
+        if conditions.requiresPause, listening.isActive {
+            await listening.pause()
+            transcript.setVolatile(nil)
+        }
+    }
+
+    // MARK: Presentation
 
     public var stripWords: [StripWord] {
         StripWords.build(lines: transcript.lines, volatile: listening.status == .listening ? transcript.volatile : nil)
@@ -95,8 +219,32 @@ public final class SessionModel {
         IndicatorState(status: listening.status, feedFrozen: feed.isFrozen)
     }
 
+    public var problem: ListeningProblem? {
+        ListeningProblem(status: listening.status)
+    }
+
     /// The engine named in the strip's label: the running one once known, otherwise the configured one.
     public var engineKind: EngineKind {
         listening.info?.kind ?? listening.engine.kind
     }
+
+    /// A list row's name: "Fireball", or "Light / Light" for an ambiguous item.
+    public func title(for key: FeedItemKey) -> String {
+        switch key {
+        case .terms(let keys): library.readerEntries(for: keys).map(\.name).joined(separator: " / ")
+        case .notFound(let query): "Couldn't find “\(query)”"
+        }
+    }
+
+    private func applySettings() {
+        detector.commandsEnabled = settings.commandsEnabled
+        feed.resumeAfter = settings.resumeAfter
+    }
+}
+
+/// For tests and previews: remembers nothing.
+public struct NoPreferencesStore: TermPreferencesStore {
+    public init() {}
+    public func load() -> TermPreferences { TermPreferences() }
+    public func save(_ preferences: TermPreferences) {}
 }

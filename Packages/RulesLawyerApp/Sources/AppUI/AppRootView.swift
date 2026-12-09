@@ -45,7 +45,18 @@ enum AppLaunch {
             } else {
                 engine = AppleSpeechEngine.preferred(contextualStrings: SpeechHints.contextualStrings)
             }
-            return SessionModel(library: library, engine: engine)
+            return SessionModel(library: library, engine: engine, preferences: preferencesStore(arguments: arguments), chime: Chime.play)
         }
+    }
+
+    /// Demo runs keep their pins and mutes in a separate file so they never touch the real ones.
+    /// `-resetPreferences` starts that file empty.
+    static func preferencesStore(arguments: [String]) -> FileTermPreferencesStore {
+        guard arguments.contains("-demo") else { return .standard() }
+        let url = FileManager.default.temporaryDirectory.appending(path: "RulesLawyerDemo/preferences.json")
+        if arguments.contains("-resetPreferences") {
+            try? FileManager.default.removeItem(at: url)
+        }
+        return FileTermPreferencesStore(url: url)
     }
 }

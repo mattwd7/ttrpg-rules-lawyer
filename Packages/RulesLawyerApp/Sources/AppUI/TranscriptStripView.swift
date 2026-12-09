@@ -39,6 +39,9 @@ struct TranscriptStripView: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
         .background(.black.opacity(0.35))
+        .overlay(alignment: .top) {
+            Rectangle().fill(.white.opacity(0.18)).frame(height: 1)
+        }
     }
 
     private var handle: some View {

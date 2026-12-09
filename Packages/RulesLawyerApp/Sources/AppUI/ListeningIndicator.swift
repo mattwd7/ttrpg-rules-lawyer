@@ -17,11 +17,24 @@ struct ListeningIndicator: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Listening details")
+        .accessibilityValue(Self.spokenState(session.indicator))
         .accessibilityIdentifier("listeningIndicator")
         .popover(isPresented: $showingDetails) {
             EngineDetails(session: session)
                 .padding()
                 .frame(minWidth: 280)
+        }
+    }
+}
+
+extension ListeningIndicator {
+    static func spokenState(_ state: IndicatorState) -> String {
+        switch state {
+        case .off: "Not listening"
+        case .working: "Starting"
+        case .listening: "Listening"
+        case .held: "Listening, feed held"
+        case .problem: "Problem"
         }
     }
 }

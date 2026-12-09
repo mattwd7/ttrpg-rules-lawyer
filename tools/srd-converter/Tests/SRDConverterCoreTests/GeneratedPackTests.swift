@@ -33,7 +33,10 @@ struct GeneratedPackTests {
         #expect(fireball.facts.first { $0.label == "Range" }?.value == "150 feet")
         #expect(fireball.aliases.contains("fire ball"))
 
-        #expect(try entry(pack, "spell.light").displaySize == .chip)
+        #expect(try entry(pack, "spell.light").displaySize == .card)
+        #expect(try entry(pack, "spell.guidance").displaySize == .card)
+        #expect(try entry(pack, "spell.bless").displaySize == .card)
+        #expect(try entry(pack, "weaponProperty.light").displaySize == .chip)
         #expect(try entry(pack, "spell.bane").displaySize == .card)
         #expect(try entry(pack, "condition.grappled").displaySize == .card)
         #expect(try entry(pack, "weapon.crossbow-hand").aliases.contains("hand crossbow"))

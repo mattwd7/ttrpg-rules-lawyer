@@ -22,23 +22,6 @@ enum Theme {
         }
     }
 
-    static func label(for category: TermCategory) -> String {
-        switch category {
-        case .condition: "Condition"
-        case .spell: "Spell"
-        case .action: "Action"
-        case .rule: "Rule"
-        case .classFeature: "Class feature"
-        case .speciesTrait: "Species trait"
-        case .weapon: "Weapon"
-        case .weaponProperty: "Weapon property"
-        case .armor: "Armor"
-        case .magicItem: "Magic item"
-        case .feat: "Feat"
-        case .other: "Other"
-        }
-    }
-
     static func color(for indicator: IndicatorState) -> Color {
         switch indicator {
         case .off: .gray
@@ -53,4 +36,18 @@ enum Theme {
 enum SettingsKey {
     static let showLiveTranscript = "showLiveTranscript"
     static let transcriptCollapsed = "transcriptStripCollapsed"
+    static let voiceCommandEnabled = "voiceCommandEnabled"
+    static let chimeEnabled = "chimeEnabled"
+    static let resumeAfterSeconds = "resumeAfterSeconds"
+}
+
+/// The small uppercase category label on rows and in the reader.
+struct CategoryTag: View {
+    let category: TermCategory
+
+    var body: some View {
+        Text(category.displayName.uppercased())
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.color(for: category))
+    }
 }

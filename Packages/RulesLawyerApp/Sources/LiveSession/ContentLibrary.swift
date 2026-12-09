@@ -35,4 +35,22 @@ public struct ContentLibrary: Sendable {
     public func entries(for keys: Set<TermKey>) -> [Entry] {
         keys.sorted().compactMap { entriesByKey[$0] }
     }
+
+    /// The reader's order for an ambiguous item: card terms first, then by category and name.
+    public func readerEntries(for keys: Set<TermKey>) -> [Entry] {
+        entries(for: keys).sorted { lhs, rhs in
+            let lhsCard = displaySize(for: lhs.termKey) == .card
+            let rhsCard = displaySize(for: rhs.termKey) == .card
+            return lhsCard != rhsCard ? lhsCard : lhs.termKey < rhs.termKey
+        }
+    }
+
+    public func displaySize(for key: TermKey) -> DisplaySize {
+        index.terms[key]?.displaySize ?? .card
+    }
+
+    /// A feed item is a card if any of its terms is.
+    public func displaySize(for keys: Set<TermKey>) -> DisplaySize {
+        keys.contains { displaySize(for: $0) == .card } ? .card : .chip
+    }
 }
