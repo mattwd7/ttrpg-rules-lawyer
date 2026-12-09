@@ -2,20 +2,20 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the pure-Swift heart of Rules Lawyer: the content pack format and validator, the term matcher (including the "Rules Lawyer, …" voice command), and the feed's behavior. All of it is fully tested with `swift test` on a Mac, with no iPad, simulator, or speech engine involved.
+**Goal:** Build the pure-Swift heart of Rules Lawyer: the content pack format and validator, the term matcher (including the "Rules Lawyer, …" voice command and highlight ranges for the live transcript), the feed's behavior, and the live transcript buffer. All of it is fully tested with `swift test` on a Mac, with no iPad, simulator, or speech engine involved.
 
 **Architecture:** One local Swift package, `Packages/RulesLawyerCore`, with three library targets, each depending only on the one before it:
 - **`RulesContent`:** pack and entry models, normalization, term keys, validation, and display-size inference.
-- **`TermMatcher`:** derivative word forms, a phrase index with exact and fuzzy matching, command parsing, and a stateful `DetectionEngine` that turns transcript segments into `Detection` events.
-- **`Feed`:** a value-type `FeedModel` handling ordering, repeat mentions, freeze and resume, pins, and mute with undo, plus `FeedRows` for grouping chips.
+- **`TermMatcher`:** derivative word forms, a phrase index with exact and fuzzy matching, command parsing, and a stateful `DetectionEngine` that turns each transcript segment into a `ProcessedSegment`: `Detection` events plus highlight ranges in the original text.
+- **`Feed`:** a value-type `FeedModel` handling ordering, repeat mentions, freeze and resume, pins, and mute with undo, plus `FeedRows` for grouping chips and `TranscriptBuffer` for the live transcript strip.
 
 Time is always passed in explicitly as a `Date` parameter, so tests are deterministic.
 
 **Tech Stack:** Swift 6.4 (Xcode 27.2), Swift Package Manager, Swift Testing. Foundation is the only framework.
 
-**Verified:** every file block in this plan was extracted into a scratch copy and built with Xcode 27.2. All 77 tests pass, with no warnings.
+**Verified:** every file block in this plan was extracted into a scratch copy and built with Xcode 27.2. All 89 tests pass, with no warnings (last verified 2026-12-09, after adding token ranges, highlights, and the transcript buffer).
 
-**Spec:** [`docs/superpowers/specs/2026-12-08-rules-lawyer-v1-design.md`](../specs/2026-12-08-rules-lawyer-v1-design.md), sections "Content model and packs," "Matching," "Voice command," and "Interface → Freeze and resume / Feed actions."
+**Spec:** [`docs/superpowers/specs/2026-12-08-rules-lawyer-v1-design.md`](../specs/2026-12-08-rules-lawyer-v1-design.md), sections "Content model and packs," "Matching," "Voice command," and "Interface → Freeze and resume / Feed actions." Also [`docs/superpowers/specs/2026-12-09-live-transcript-design.md`](../specs/2026-12-09-live-transcript-design.md), sections "Highlights" and "Architecture changes." Corrections (exact-only phrases) belong to the later corrections plan, not this one.
 
 ## Global Constraints
 
@@ -25,6 +25,8 @@ Time is always passed in explicitly as a `Date` parameter, so tests are determin
 - **Normalization:** lowercase, fold diacritics, drop apostrophes (straight and curly), turn every other non-alphanumeric character into a space, collapse whitespace.
 - **Term key:** `(category, normalized name)`. Mutes and pins use it.
 - **Matching:** the longest phrase wins. Ambient detection uses fuzzy matching on `card` terms only; commands use fuzzy matching on every term. Mutes apply to ambient detection only.
+- **Highlights** are ranges in the segment's original text, using the transcriber's exact characters and casing. The kinds are `card`, `chip`, `wake`, and `asked`. Muted matches get no highlight. The wake phrase is highlighted only when it starts a command (a request follows it, or it begins the segment). The `asked` highlight covers the matched name only, never filler or category words.
+- **Transcript buffer:** keeps 60 seconds of finalized segments plus at most one volatile line. It is for display only and is never persisted.
 - **Command follow-up:** if a segment *starts with* the wake phrase and has nothing usable after it, the next segment within **4 seconds** is treated as the request.
 - **Feed:** a repeat mention moves the term to the top immediately, with no cooldown. Any touch freezes the feed; it resumes after **20 seconds** idle (configurable) or on "show new." Commands always break through a freeze. Chips never take over the reader. Chips that surface within **60 seconds** of each other group into one row.
 - **Naming:** the category type is `TermCategory`, not `Category`, which collides with `ObjectiveC.Category` wherever Foundation is imported. The JSON field is still `category`.
@@ -38,7 +40,7 @@ Time is always passed in explicitly as a `Date` parameter, so tests are determin
 |---|---|
 | `Packages/RulesLawyerCore/Package.swift` | Manifest (grows one target per phase) |
 | `Sources/RulesContent/Basics.swift` | `TermCategory`, `DisplaySize`, `Fact` |
-| `Sources/RulesContent/Normalizer.swift` | Normalization and tokenizing |
+| `Sources/RulesContent/Normalizer.swift` | Normalization, plus tokenizing with ranges in the original text |
 | `Sources/RulesContent/TermKey.swift` | `TermKey` |
 | `Sources/RulesContent/Entry.swift` | `Entry` |
 | `Sources/RulesContent/Pack.swift` | `Pack` and format constants |
@@ -49,10 +51,11 @@ Time is always passed in explicitly as a `Date` parameter, so tests are determin
 | `Sources/TermMatcher/Fuzzy.swift` | Edit distance and the mishearing rule |
 | `Sources/TermMatcher/PhraseIndex.swift` | `PhraseIndex`, `PhraseMatch`, `FuzzyScope` |
 | `Sources/TermMatcher/CommandParser.swift` | Wake phrase detection and request parsing |
-| `Sources/TermMatcher/DetectionEngine.swift` | `Detection` and `DetectionEngine` |
+| `Sources/TermMatcher/DetectionEngine.swift` | `Detection`, `Highlight`, `ProcessedSegment`, and `DetectionEngine` |
 | `Sources/Feed/FeedItem.swift` | `FeedItemKey` and `FeedItem` |
 | `Sources/Feed/FeedModel.swift` | `FeedModel` and `RemovedTerm` |
 | `Sources/Feed/FeedRows.swift` | `FeedRow` and `FeedRows` |
+| `Sources/Feed/TranscriptBuffer.swift` | Rolling 60-second transcript for the live strip |
 | `schema/pack.schema.json` | Published JSON Schema for pack authors |
 | `schema/example-pack.json` | Example pack (original homebrew text) |
 
@@ -75,7 +78,8 @@ All `Sources/…` and `Tests/…` paths are relative to `Packages/RulesLawyerCor
   - `enum TermCategory: String, Codable, CaseIterable` with the 12 cases above, in that order
   - `enum DisplaySize: String { card, chip }`
   - `struct Fact { label: String; value: String }`
-  - `Normalizer.normalize(_:) -> String` and `Normalizer.tokens(_:) -> [String]`
+  - `struct Token: Equatable { text: String; range: Range<String.Index> }`. `text` is normalized; `range` points into the original string.
+  - `Normalizer.tokenize(_:) -> [Token]`, `Normalizer.tokens(_:) -> [String]`, and `Normalizer.normalize(_:) -> String`. `normalize` and `tokens` are built on `tokenize`, so all three always agree.
   - `struct TermKey: Hashable, Codable, Comparable { category: TermCategory; normalizedName: String; init(category:name:) }`
 
 - [ ] **Step 1: Confirm the toolchain works**
@@ -126,6 +130,14 @@ import Testing
 
     @Test func tokensSplitsNormalizedWords() {
         #expect(Normalizer.tokens("Cure-Wounds, 1d8") == ["cure", "wounds", "1d8"])
+    }
+
+    @Test func tokenizeKeepsRangesInTheOriginalText() {
+        let text = "Rules, Lawyer! Melf's Tasha\u{2019}s Énervation"
+        let tokens = Normalizer.tokenize(text)
+
+        #expect(tokens.map(\.text) == ["rules", "lawyer", "melfs", "tashas", "enervation"])
+        #expect(tokens.map { String(text[$0.range]) } == ["Rules", "Lawyer", "Melf's", "Tasha\u{2019}s", "Énervation"])
     }
 }
 ```
@@ -194,21 +206,61 @@ public struct Fact: Codable, Hashable, Sendable {
 ```swift
 import Foundation
 
+public struct Token: Equatable, Sendable {
+    public let text: String
+    public let range: Range<String.Index>
+
+    public init(text: String, range: Range<String.Index>) {
+        self.text = text
+        self.range = range
+    }
+}
+
 public enum Normalizer {
     public static func normalize(_ text: String) -> String {
-        let folded = text.lowercased().folding(options: .diacriticInsensitive, locale: Locale(identifier: "en_US_POSIX"))
-        var scalars = String.UnicodeScalarView()
-        for scalar in folded.unicodeScalars {
-            if apostrophes.contains(scalar) { continue }
-            scalars.append(CharacterSet.alphanumerics.contains(scalar) ? scalar : " ")
-        }
-        return String(scalars).split(separator: " ").joined(separator: " ")
+        tokens(text).joined(separator: " ")
     }
 
     public static func tokens(_ text: String) -> [String] {
-        normalize(text).split(separator: " ").map(String.init)
+        tokenize(text).map(\.text)
     }
 
+    public static func tokenize(_ text: String) -> [Token] {
+        var result: [Token] = []
+        var current = String.UnicodeScalarView()
+        var start: String.Index?
+        var end = text.startIndex
+
+        func finishToken() {
+            if let start, !current.isEmpty {
+                result.append(Token(text: String(current), range: start..<end))
+            }
+            current = String.UnicodeScalarView()
+            start = nil
+        }
+
+        var index = text.startIndex
+        while index < text.endIndex {
+            let next = text.index(after: index)
+            let folded = String(text[index]).lowercased().folding(options: .diacriticInsensitive, locale: posix)
+            if folded.unicodeScalars.allSatisfy(apostrophes.contains) {
+                index = next
+                continue
+            }
+            if !folded.isEmpty, folded.unicodeScalars.allSatisfy(CharacterSet.alphanumerics.contains) {
+                if start == nil { start = index }
+                current.append(contentsOf: folded.unicodeScalars)
+                end = next
+            } else {
+                finishToken()
+            }
+            index = next
+        }
+        finishToken()
+        return result
+    }
+
+    private static let posix = Locale(identifier: "en_US_POSIX")
     private static let apostrophes: Set<Unicode.Scalar> = ["'", "\u{2018}", "\u{2019}"]
 }
 ```
@@ -235,7 +287,7 @@ public struct TermKey: Hashable, Codable, Comparable, Sendable, CustomStringConv
 - [ ] **Step 6: Run the tests to verify they pass**
 
 Run: `swift test --package-path Packages/RulesLawyerCore`
-Expected: `NormalizerTests` (4) and `TermKeyTests` (4) pass.
+Expected: `NormalizerTests` (5) and `TermKeyTests` (4) pass.
 
 - [ ] **Step 7: Commit**
 
@@ -1292,7 +1344,9 @@ git commit -m "Add phrase index with fuzzy matching"
 **Interfaces:**
 - Consumes: `Normalizer`, `TermCategory`
 - Produces:
-  - `struct CommandRequest: Equatable { tokens: [String]; category: TermCategory?; fullTokens: [String]; var isEmpty: Bool }`. `tokens` has the category word removed; `fullTokens` keeps it.
+  - `struct CommandRequest: Equatable { tokens: [String]; category: TermCategory?; fullTokens: [String]; offset: Int; fullOffset: Int; var isEmpty: Bool }`.
+    - `tokens` has the category word removed; `fullTokens` keeps it.
+    - `offset` and `fullOffset` are the indices in the parsed input where `tokens` and `fullTokens` begin. The detection engine uses them to place the `asked` highlight.
   - `struct CommandParser { static let defaultWakePhrases: [String]; init(wakePhrases:); func findWake(in tokens: [String]) -> Range<Int>?; func parseRequest(_ tokens: [String]) -> CommandRequest }`
 
 Parsing steps:
@@ -1322,12 +1376,16 @@ import RulesContent
     }
 
     @Test func stripsFillersAndCategoryWord() {
-        #expect(parse("look up the light spell") == CommandRequest(tokens: ["light"], category: .spell, fullTokens: ["light", "spell"]))
-        #expect(parse("what does stunned do") == CommandRequest(tokens: ["stunned"], category: nil, fullTokens: ["stunned"]))
+        #expect(parse("look up the light spell") == CommandRequest(tokens: ["light"], category: .spell, fullTokens: ["light", "spell"], offset: 3, fullOffset: 3))
+        #expect(parse("what does stunned do") == CommandRequest(tokens: ["stunned"], category: nil, fullTokens: ["stunned"], offset: 2, fullOffset: 2))
+    }
+
+    @Test func leadingCategoryWordShiftsOffset() {
+        #expect(parse("the condition stunned") == CommandRequest(tokens: ["stunned"], category: .condition, fullTokens: ["condition", "stunned"], offset: 2, fullOffset: 1))
     }
 
     @Test func keepsFullTokensWhenNameEndsInCategoryWord() {
-        #expect(parse("spiritual weapon") == CommandRequest(tokens: ["spiritual"], category: .weapon, fullTokens: ["spiritual", "weapon"]))
+        #expect(parse("spiritual weapon") == CommandRequest(tokens: ["spiritual"], category: .weapon, fullTokens: ["spiritual", "weapon"], offset: 0, fullOffset: 0))
     }
 
     @Test func removesTwoWordCategoryPhrases() {
@@ -1359,11 +1417,15 @@ public struct CommandRequest: Equatable, Sendable {
     public let tokens: [String]
     public let category: TermCategory?
     public let fullTokens: [String]
+    public let offset: Int
+    public let fullOffset: Int
 
-    public init(tokens: [String], category: TermCategory?, fullTokens: [String]) {
+    public init(tokens: [String], category: TermCategory?, fullTokens: [String], offset: Int, fullOffset: Int) {
         self.tokens = tokens
         self.category = category
         self.fullTokens = fullTokens
+        self.offset = offset
+        self.fullOffset = fullOffset
     }
 
     public var isEmpty: Bool { fullTokens.isEmpty }
@@ -1393,14 +1455,17 @@ public struct CommandParser: Sendable {
 
     public func parseRequest(_ tokens: [String]) -> CommandRequest {
         var full = tokens
+        var fullOffset = 0
         while let filler = Self.leadingFillers.first(where: { full.starts(with: $0) }) {
             full.removeFirst(filler.count)
+            fullOffset += filler.count
         }
         while let filler = Self.trailingFillers.first(where: { full.hasSuffix($0) }) {
             full.removeLast(filler.count)
         }
 
         var stripped = full
+        var offset = fullOffset
         var category: TermCategory?
         if let last = stripped.last, let found = Self.categoryWords[last] {
             category = found
@@ -1409,8 +1474,9 @@ public struct CommandParser: Sendable {
         } else if let first = stripped.first, let found = Self.categoryWords[first] {
             category = found
             stripped.removeFirst()
+            offset += 1
         }
-        return CommandRequest(tokens: stripped, category: category, fullTokens: full)
+        return CommandRequest(tokens: stripped, category: category, fullTokens: full, offset: offset, fullOffset: fullOffset)
     }
 
     private static let leadingFillers: [[String]] = [
@@ -1442,7 +1508,7 @@ private extension Array where Element: Equatable {
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `swift test --package-path Packages/RulesLawyerCore --filter CommandParserTests`
-Expected: 5 tests pass.
+Expected: 6 tests pass.
 
 - [ ] **Step 5: Commit**
 
@@ -1460,10 +1526,12 @@ git commit -m "Add Rules Lawyer command parser"
 - Test: `Packages/RulesLawyerCore/Tests/TermMatcherTests/DetectionEngineTests.swift`
 
 **Interfaces:**
-- Consumes: `PhraseIndex`, `CommandParser`, `CommandRequest`, `Normalizer`, `TermKey`, `DisplaySize`
+- Consumes: `PhraseIndex`, `CommandParser`, `CommandRequest` (including `offset` and `fullOffset`), `Normalizer.tokenize`, `Token`, `TermKey`, `DisplaySize`
 - Produces:
   - `enum Detection: Equatable { heard(keys: Set<TermKey>, displaySize: DisplaySize); asked(keys: Set<TermKey>); notFound(query: String) }`
-  - `struct DetectionEngine { var index: PhraseIndex; var muted: Set<TermKey>; var commandsEnabled: Bool; var followUpWindow: TimeInterval; init(index:muted:commandsEnabled:followUpWindow:parser:); mutating func process(_ segment: String, at now: Date) -> [Detection] }`
+  - `struct Highlight: Equatable { enum Kind { card, chip, wake, asked }; range: Range<String.Index>; kind: Kind; keys: Set<TermKey> }`. `range` indexes into `ProcessedSegment.text`. `keys` is empty for `wake`.
+  - `struct ProcessedSegment: Equatable { text: String; detections: [Detection]; highlights: [Highlight] }`, with a public memberwise init. Highlights are sorted by position.
+  - `struct DetectionEngine { var index: PhraseIndex; var muted: Set<TermKey>; var commandsEnabled: Bool; var followUpWindow: TimeInterval; init(index:muted:commandsEnabled:followUpWindow:parser:); mutating func process(_ segment: String, at now: Date) -> ProcessedSegment }`
 
 **Behavior:**
 - **Ambient matching** uses `.cardsOnly` fuzzy matching. Muted keys are removed from each match, and matches left with no keys are dropped. A match is shown as a card if any remaining key is a card.
@@ -1472,6 +1540,12 @@ git commit -m "Add Rules Lawyer command parser"
   - The words after it are parsed as the request, which resolves to `asked` or `notFound`.
   - If the request is empty *and* the wake phrase began the segment, the engine waits up to `followUpWindow` seconds for the next segment, which then becomes the whole request.
 - **Resolving a request** uses `.all` fuzzy matching and ignores mutes. The longest match wins (earliest on a tie), filtered to the requested category. If nothing remains and a category was given, the engine retries with `fullTokens` and no category. Otherwise the result is `notFound(query: fullTokens joined by spaces)`.
+- **Highlights:**
+  - Every ambient detection gets a `card` or `chip` highlight over its matched words, using the detection's size.
+  - The wake phrase gets a `wake` highlight when a request follows it, or when it starts the segment (a bare wake that waits for a follow-up).
+  - A resolved request gets an `asked` highlight over the matched name only. A follow-up request is highlighted in its own segment.
+  - `notFound` gets no highlight of its own.
+  - Muted ambient matches and casual mentions of the wake phrase get nothing.
 
 - [ ] **Step 1: Write the failing golden tests**
 
@@ -1486,9 +1560,21 @@ import RulesContent
     let t0 = Date(timeIntervalSinceReferenceDate: 0)
     func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
 
-    func detect(_ text: String, muted: Set<TermKey> = [], commandsEnabled: Bool = true) -> [Detection] {
+    func process(_ text: String, muted: Set<TermKey> = [], commandsEnabled: Bool = true) -> ProcessedSegment {
         var engine = DetectionEngine(index: Fixtures.index, muted: muted, commandsEnabled: commandsEnabled)
         return engine.process(text, at: t0)
+    }
+
+    func detect(_ text: String, muted: Set<TermKey> = [], commandsEnabled: Bool = true) -> [Detection] {
+        process(text, muted: muted, commandsEnabled: commandsEnabled).detections
+    }
+
+    func highlights(_ segment: ProcessedSegment) -> [String] {
+        segment.highlights.map { "\($0.kind):\(segment.text[$0.range])" }
+    }
+
+    func highlights(_ text: String, muted: Set<TermKey> = []) -> [String] {
+        highlights(process(text, muted: muted))
     }
 
     @Test func ambientConditionFromDerivative() {
@@ -1541,24 +1627,56 @@ import RulesContent
 
     @Test func casualMentionDoesNothing() {
         var engine = DetectionEngine(index: Fixtures.index)
-        #expect(engine.process("Don't be such a rules lawyer.", at: at(0)) == [])
-        #expect(engine.process("Fireball!", at: at(1)) == [.heard(keys: [Fixtures.fireball], displaySize: .card)])
+        #expect(engine.process("Don't be such a rules lawyer.", at: at(0)).detections == [])
+        #expect(engine.process("Fireball!", at: at(1)).detections == [.heard(keys: [Fixtures.fireball], displaySize: .card)])
     }
 
     @Test func bareWakeWaitsForFollowUpWithinWindow() {
         var engine = DetectionEngine(index: Fixtures.index)
-        #expect(engine.process("Rules lawyer.", at: at(0)) == [])
-        #expect(engine.process("Toll the dead.", at: at(2)) == [.notFound(query: "toll the dead")])
+        #expect(engine.process("Rules lawyer.", at: at(0)).detections == [])
+        #expect(engine.process("Toll the dead.", at: at(2)).detections == [.notFound(query: "toll the dead")])
     }
 
     @Test func followUpExpiresAfterWindow() {
         var engine = DetectionEngine(index: Fixtures.index)
-        #expect(engine.process("Rules lawyer.", at: at(0)) == [])
-        #expect(engine.process("Fireball.", at: at(10)) == [.heard(keys: [Fixtures.fireball], displaySize: .card)])
+        #expect(engine.process("Rules lawyer.", at: at(0)).detections == [])
+        #expect(engine.process("Fireball.", at: at(10)).detections == [.heard(keys: [Fixtures.fireball], displaySize: .card)])
     }
 
     @Test func disabledCommandsTreatEverythingAsAmbient() {
         #expect(detect("Rules lawyer, fireball", commandsEnabled: false) == [.heard(keys: [Fixtures.fireball], displaySize: .card)])
+    }
+
+    @Test func highlightsAmbientMatchesInOriginalText() {
+        #expect(highlights("Then I cast Fireball, an Eldridge blast.") == ["card:Fireball", "card:Eldridge blast"])
+        #expect(highlights("I help him up") == ["chip:help"])
+        #expect(highlights("I cast vein on the rug.") == [])
+    }
+
+    @Test func mutedMatchesAreNotHighlighted() {
+        #expect(highlights("I help him up", muted: [Fixtures.help]) == [])
+    }
+
+    @Test func highlightsWakePhraseAndAskedNameOnly() {
+        #expect(highlights("Rules, lawyer, look up the light spell.") == ["wake:Rules, lawyer", "asked:light"])
+        #expect(highlights("Rules lawyer, spiritual weapon") == ["wake:Rules lawyer", "asked:spiritual weapon"])
+        #expect(highlights("The goblin is stunned. Rules lawyer, stunned.") == ["card:stunned", "wake:Rules lawyer", "asked:stunned"])
+        #expect(highlights("Rules lawyer, look up toll the dead") == ["wake:Rules lawyer"])
+    }
+
+    @Test func casualWakeMentionIsNotHighlighted() {
+        #expect(highlights("Don't be such a rules lawyer.") == [])
+    }
+
+    @Test func followUpHighlightsLandInEachSegment() {
+        var engine = DetectionEngine(index: Fixtures.index)
+        #expect(highlights(engine.process("Rules lawyer.", at: at(0))) == ["wake:Rules lawyer"])
+        #expect(highlights(engine.process("The fireball spell.", at: at(2))) == ["asked:fireball"])
+    }
+
+    @Test func highlightKeysMatchTheDetection() {
+        let segment = process("the room fills with light")
+        #expect(segment.highlights.map(\.keys) == [[Fixtures.lightSpell, Fixtures.lightProperty]])
     }
 }
 ```
@@ -1579,6 +1697,34 @@ public enum Detection: Equatable, Sendable {
     case heard(keys: Set<TermKey>, displaySize: DisplaySize)
     case asked(keys: Set<TermKey>)
     case notFound(query: String)
+}
+
+public struct Highlight: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case card, chip, wake, asked
+    }
+
+    public let range: Range<String.Index>
+    public let kind: Kind
+    public let keys: Set<TermKey>
+
+    public init(range: Range<String.Index>, kind: Kind, keys: Set<TermKey>) {
+        self.range = range
+        self.kind = kind
+        self.keys = keys
+    }
+}
+
+public struct ProcessedSegment: Equatable, Sendable {
+    public let text: String
+    public let detections: [Detection]
+    public let highlights: [Highlight]
+
+    public init(text: String, detections: [Detection], highlights: [Highlight]) {
+        self.text = text
+        self.detections = detections
+        self.highlights = highlights
+    }
 }
 
 public struct DetectionEngine: Sendable {
@@ -1603,54 +1749,83 @@ public struct DetectionEngine: Sendable {
         self.parser = parser
     }
 
-    public mutating func process(_ segment: String, at now: Date) -> [Detection] {
-        let tokens = Normalizer.tokens(segment)
+    public mutating func process(_ segment: String, at now: Date) -> ProcessedSegment {
+        var output = Output(tokens: Normalizer.tokenize(segment))
+        let words = output.tokens.map(\.text)
 
         if let since = awaitingRequestSince {
             awaitingRequestSince = nil
-            if commandsEnabled, now.timeIntervalSince(since) <= followUpWindow, !tokens.isEmpty {
-                return [resolve(parser.parseRequest(tokens))]
+            if commandsEnabled, now.timeIntervalSince(since) <= followUpWindow, !words.isEmpty {
+                resolve(parser.parseRequest(words), startingAt: 0, into: &output)
+                return output.segment(segment)
             }
         }
 
-        guard commandsEnabled, let wake = parser.findWake(in: tokens) else {
-            return ambient(tokens)
+        guard commandsEnabled, let wake = parser.findWake(in: words) else {
+            ambient(words, into: &output)
+            return output.segment(segment)
         }
-        var detections = ambient(Array(tokens[..<wake.lowerBound]))
-        let request = parser.parseRequest(Array(tokens[wake.upperBound...]))
+        ambient(Array(words[..<wake.lowerBound]), into: &output)
+        let request = parser.parseRequest(Array(words[wake.upperBound...]))
         if !request.isEmpty {
-            detections.append(resolve(request))
+            output.highlight(wake, .wake, [])
+            resolve(request, startingAt: wake.upperBound, into: &output)
         } else if wake.lowerBound == 0 {
+            output.highlight(wake, .wake, [])
             awaitingRequestSince = now
         }
-        return detections
+        return output.segment(segment)
     }
 
-    private func ambient(_ tokens: [String]) -> [Detection] {
-        index.matches(in: tokens, fuzzy: .cardsOnly).compactMap { match in
+    private func ambient(_ words: [String], into output: inout Output) {
+        for match in index.matches(in: words, fuzzy: .cardsOnly) {
             let keys = match.keys.subtracting(muted)
-            guard !keys.isEmpty else { return nil }
+            guard !keys.isEmpty else { continue }
             let size: DisplaySize = keys.contains { index.terms[$0]?.displaySize == .card } ? .card : .chip
-            return .heard(keys: keys, displaySize: size)
+            output.detections.append(.heard(keys: keys, displaySize: size))
+            output.highlight(match.tokenRange, size == .card ? .card : .chip, keys)
         }
     }
 
-    private func resolve(_ request: CommandRequest) -> Detection {
-        if let keys = bestKeys(request.tokens, category: request.category) {
-            return .asked(keys: keys)
+    private func resolve(_ request: CommandRequest, startingAt start: Int, into output: inout Output) {
+        if let best = bestMatch(request.tokens, category: request.category) {
+            output.detections.append(.asked(keys: best.keys))
+            output.highlight(best.range.shifted(by: start + request.offset), .asked, best.keys)
+        } else if request.category != nil, let best = bestMatch(request.fullTokens, category: nil) {
+            output.detections.append(.asked(keys: best.keys))
+            output.highlight(best.range.shifted(by: start + request.fullOffset), .asked, best.keys)
+        } else {
+            output.detections.append(.notFound(query: request.fullTokens.joined(separator: " ")))
         }
-        if request.category != nil, let keys = bestKeys(request.fullTokens, category: nil) {
-            return .asked(keys: keys)
-        }
-        return .notFound(query: request.fullTokens.joined(separator: " "))
     }
 
-    private func bestKeys(_ tokens: [String], category: TermCategory?) -> Set<TermKey>? {
-        let candidates: [(span: Int, keys: Set<TermKey>)] = index.matches(in: tokens, fuzzy: .all).compactMap { match in
+    private func bestMatch(_ words: [String], category: TermCategory?) -> (range: Range<Int>, keys: Set<TermKey>)? {
+        let candidates: [(range: Range<Int>, keys: Set<TermKey>)] = index.matches(in: words, fuzzy: .all).compactMap { match in
             let keys = category.map { wanted in match.keys.filter { $0.category == wanted } } ?? match.keys
-            return keys.isEmpty ? nil : (match.tokenRange.count, keys)
+            return keys.isEmpty ? nil : (match.tokenRange, keys)
         }
-        return candidates.max { $0.span < $1.span }?.keys
+        return candidates.max { $0.range.count < $1.range.count }
+    }
+
+    private struct Output {
+        let tokens: [Token]
+        var detections: [Detection] = []
+        var highlights: [Highlight] = []
+
+        mutating func highlight(_ tokenRange: Range<Int>, _ kind: Highlight.Kind, _ keys: Set<TermKey>) {
+            let range = tokens[tokenRange.lowerBound].range.lowerBound..<tokens[tokenRange.upperBound - 1].range.upperBound
+            highlights.append(Highlight(range: range, kind: kind, keys: keys))
+        }
+
+        func segment(_ text: String) -> ProcessedSegment {
+            ProcessedSegment(text: text, detections: detections, highlights: highlights.sorted { $0.range.lowerBound < $1.range.lowerBound })
+        }
+    }
+}
+
+private extension Range where Bound == Int {
+    func shifted(by offset: Int) -> Range<Int> {
+        (lowerBound + offset)..<(upperBound + offset)
     }
 }
 ```
@@ -1658,13 +1833,13 @@ public struct DetectionEngine: Sendable {
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `swift test --package-path Packages/RulesLawyerCore --filter DetectionEngineTests`
-Expected: 14 tests pass.
+Expected: 20 tests pass.
 
 - [ ] **Step 5: Commit**
 
 ```bash
 git add Packages/RulesLawyerCore
-git commit -m "Add detection engine with voice command"
+git commit -m "Add detection engine with highlights"
 ```
 
 ---
@@ -2315,14 +2490,147 @@ public enum FeedRows {
 }
 ```
 
-- [ ] **Step 4: Run the full suite**
+- [ ] **Step 4: Run the tests to verify they pass**
 
-Run: `swift test --package-path Packages/RulesLawyerCore`
-Expected: every suite passes, 77 tests in total: Normalizer 4, TermKey 4, PackValidator 7, PackSchema 1, DisplaySizeResolver 4, Derivatives 4, Fuzzy 5, PhraseIndex 7, CommandParser 5, DetectionEngine 14, FeedModel 18, and FeedRows 4.
+Run: `swift test --package-path Packages/RulesLawyerCore --filter FeedRowsTests`
+Expected: 4 tests pass.
 
 - [ ] **Step 5: Commit**
 
 ```bash
 git add Packages/RulesLawyerCore
 git commit -m "Add chip grouping for feed rows"
+```
+
+---
+
+### Task 10: Transcript buffer for the live strip
+
+**Files:**
+- Create: `Packages/RulesLawyerCore/Sources/Feed/TranscriptBuffer.swift`
+- Test: `Packages/RulesLawyerCore/Tests/FeedTests/TranscriptBufferTests.swift`
+
+**Interfaces:**
+- Consumes: `ProcessedSegment` (from Task 7)
+- Produces: `struct TranscriptBuffer { struct Line: Equatable { segment: ProcessedSegment; at: Date }; var window: TimeInterval (default 60); lines: [Line] (oldest first, read-only); volatile: String? (read-only); mutating func append(_ segment: ProcessedSegment, at now: Date); mutating func setVolatile(_ text: String?); mutating func prune(now: Date) }`
+
+**Behavior:**
+- `append` adds the finalized line, clears the volatile line (its final text has just arrived), and prunes relative to `now`.
+- `setVolatile` replaces the in-progress line. Blank or `nil` text clears it.
+- `prune` drops lines more than `window` seconds older than `now`. A line exactly `window` seconds old stays.
+- The buffer lives in memory only. Nothing here is written anywhere.
+
+- [ ] **Step 1: Write the failing tests**
+
+**File: `Packages/RulesLawyerCore/Tests/FeedTests/TranscriptBufferTests.swift`**
+```swift
+import Foundation
+import Testing
+import TermMatcher
+@testable import Feed
+
+@Suite struct TranscriptBufferTests {
+    func segment(_ text: String) -> ProcessedSegment {
+        ProcessedSegment(text: text, detections: [], highlights: [])
+    }
+
+    @Test func appendKeepsSpokenOrder() {
+        var buffer = TranscriptBuffer()
+        buffer.append(segment("I cast fireball."), at: at(0))
+        buffer.append(segment("Everyone make a dex save."), at: at(3))
+
+        #expect(buffer.lines.map(\.segment.text) == ["I cast fireball.", "Everyone make a dex save."])
+        #expect(buffer.lines.map(\.at) == [at(0), at(3)])
+    }
+
+    @Test func volatileLineIsReplacedAndClearedByFinalText() {
+        var buffer = TranscriptBuffer()
+        buffer.setVolatile("everybody in that")
+        buffer.setVolatile("everybody in that room make a")
+        #expect(buffer.volatile == "everybody in that room make a")
+
+        buffer.append(segment("Everybody in that room, make a dex save."), at: at(1))
+        #expect(buffer.volatile == nil)
+
+        buffer.setVolatile("  ")
+        #expect(buffer.volatile == nil)
+    }
+
+    @Test func keepsOnlyTheLastWindow() {
+        var buffer = TranscriptBuffer()
+        buffer.append(segment("one"), at: at(0))
+        buffer.append(segment("two"), at: at(30))
+        buffer.append(segment("three"), at: at(61))
+
+        #expect(buffer.lines.map(\.segment.text) == ["two", "three"])
+
+        buffer.prune(now: at(90))
+        #expect(buffer.lines.map(\.segment.text) == ["two", "three"])
+
+        buffer.prune(now: at(91))
+        #expect(buffer.lines.map(\.segment.text) == ["three"])
+    }
+
+    @Test func windowIsAdjustable() {
+        var buffer = TranscriptBuffer(window: 10)
+        buffer.append(segment("old"), at: at(0))
+        buffer.prune(now: at(11))
+        #expect(buffer.lines.isEmpty)
+    }
+}
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `swift test --package-path Packages/RulesLawyerCore --filter TranscriptBufferTests`
+Expected: the build fails with `cannot find 'TranscriptBuffer' in scope`.
+
+- [ ] **Step 3: Implement the buffer**
+
+**File: `Packages/RulesLawyerCore/Sources/Feed/TranscriptBuffer.swift`**
+```swift
+import Foundation
+import TermMatcher
+
+public struct TranscriptBuffer: Sendable {
+    public struct Line: Equatable, Sendable {
+        public let segment: ProcessedSegment
+        public let at: Date
+    }
+
+    public var window: TimeInterval
+    public private(set) var lines: [Line] = []
+    public private(set) var volatile: String?
+
+    public init(window: TimeInterval = 60) {
+        self.window = window
+    }
+
+    public mutating func append(_ segment: ProcessedSegment, at now: Date) {
+        lines.append(Line(segment: segment, at: now))
+        volatile = nil
+        prune(now: now)
+    }
+
+    public mutating func setVolatile(_ text: String?) {
+        let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        volatile = trimmed.isEmpty ? nil : text
+    }
+
+    public mutating func prune(now: Date) {
+        lines.removeAll { now.timeIntervalSince($0.at) > window }
+    }
+}
+```
+
+- [ ] **Step 4: Run the full suite**
+
+Run: `swift test --package-path Packages/RulesLawyerCore`
+Expected: every suite passes, 89 tests in total: Normalizer 5, TermKey 4, PackValidator 7, PackSchema 1, DisplaySizeResolver 4, Derivatives 4, Fuzzy 5, PhraseIndex 7, CommandParser 6, DetectionEngine 20, FeedModel 18, FeedRows 4, and TranscriptBuffer 4.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add Packages/RulesLawyerCore
+git commit -m "Add transcript buffer for the live strip"
 ```
