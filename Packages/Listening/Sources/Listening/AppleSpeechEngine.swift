@@ -65,7 +65,10 @@ public actor AppleSpeechEngine: TranscriptionEngine {
         }
 
         do {
-            if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
+            // `assetInstallationRequest` can return a request even when the model is installed (seen with
+            // DictationTranscriber on an iPad 9th gen), so only ask for one when the status says it's needed.
+            if await AssetInventory.status(forModules: [module]) != .installed,
+               let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
                 await onDownloadingModel()
                 try await request.downloadAndInstall()
             }
