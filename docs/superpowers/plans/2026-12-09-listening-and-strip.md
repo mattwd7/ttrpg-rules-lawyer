@@ -137,7 +137,7 @@ let package = Package(
 
 - [ ] **Step 3: Write the failing tests**
 
-The fake engine is scripted step by step: each `start()` takes the next step. The injected `sleep` records the restart delays instead of waiting.
+The fake engine is scripted step by step: each `start()` takes the next step. Its download step waits until the test calls `finishDownload()`, so the test sees the downloading status without racing the controller. The injected `sleep` records the restart delays instead of waiting.
 
 **File: `Packages/Listening/Tests/ListeningTests/FakeEngine.swift`**
 ```swift
@@ -146,11 +146,18 @@ import Synchronization
 @testable import Listening
 
 /// A scriptable engine: each `start()` takes the next step. `.stream` hands the test a continuation to drive.
+/// `.downloadThenStream` reports a model download and waits until the test calls `finishDownload()`.
 final class FakeEngine: TranscriptionEngine {
     enum Step {
         case fail(ListeningFailure)
         case downloadThenStream
         case stream
+    }
+
+    private let download = AsyncStream.makeStream(of: Void.self)
+
+    func finishDownload() {
+        download.continuation.yield()
     }
 
     struct State {
@@ -181,6 +188,7 @@ final class FakeEngine: TranscriptionEngine {
             throw failure
         case .downloadThenStream:
             await onDownloadingModel()
+            for await _ in download.stream { break }
         case .stream:
             break
         }
@@ -357,13 +365,11 @@ import Testing
     @Test func reportsModelDownload() async {
         let engine = FakeEngine([.downloadThenStream])
         let controller = ListeningController(engine: engine, sleep: SleepRecorder().sleep)
-        var sawDownloading = false
         controller.start()
-        await eventually {
-            if controller.status == .downloadingModel { sawDownloading = true }
-            return controller.status == .listening
-        }
-        #expect(sawDownloading)
+        await eventually { controller.status == .downloadingModel }
+        #expect(controller.status == .downloadingModel)
+        engine.finishDownload()
+        await eventually { controller.status == .listening }
         #expect(controller.status == .listening)
     }
 
@@ -626,7 +632,7 @@ public final class ListeningController {
 - [ ] **Step 6: Run the tests to verify they pass**
 
 Run: `swift test --package-path Packages/Listening`
-Expected: 13 tests pass. Run it three more times; the tests must pass every time. If one fails only sometimes, stop and report: that's a race in the controller, not a test to retry.
+Expected: 13 tests pass. Run it three more times; the tests must pass every time. If one fails only sometimes, stop and report it with the failing test's name. Don't retry until it passes, and don't loosen the test.
 
 - [ ] **Step 7: Commit**
 
