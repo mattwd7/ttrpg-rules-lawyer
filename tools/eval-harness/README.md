@@ -45,6 +45,8 @@ The first run downloads Apple's speech model. An hour of audio takes a few minut
 }
 ```
 
+Label each mention with the term's canonical `name` from `terms.json` (for example `"Dash"`, not its alias `"Sprint"`). Aliases only help the matcher recognize alternate wordings in the transcript.
+
 ## 4. Score
 
 From `tools/eval-harness/`:
@@ -54,6 +56,11 @@ swift run eval-harness score \
   --transcript recordings/session.jsonl \
   --labels recordings/labels.json
 ```
+
+`score` refuses to run, with an error naming the problem, when:
+- a label uses a term that isn't a `name` in the terms file (aliases don't count),
+- a label's time is outside `windowStart`–`windowEnd`, or
+- the terms file has two entries whose names are the same after normalization (case, punctuation and spacing are ignored).
 
 **Record this first score as the baseline before changing anything.** Then:
 
