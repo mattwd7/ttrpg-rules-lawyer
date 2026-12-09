@@ -1,2 +1,5 @@
 .DS_Store
 .superpowers/
+.build/
+.swiftpm/
+tools/eval-harness/recordings/
