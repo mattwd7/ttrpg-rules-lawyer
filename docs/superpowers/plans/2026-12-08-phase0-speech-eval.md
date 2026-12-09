@@ -17,7 +17,7 @@ Transcribing and scoring are separate steps, so scoring can be re-run quickly wi
 ## Global Constraints
 
 - Deployment target: macOS 26.0 (`platforms: [.macOS("26.0")]`); swift-tools-version 6.0 (Swift 6 language mode).
-- No audio and no transcript of a real session is ever committed. `tools/eval-harness/recordings/` is git-ignored, and recordings are deleted after evaluation.
+- No audio and no transcript of a real session is ever committed. `tools/eval-harness/recordings/` is git-ignored. Recordings may be kept locally for re-scoring.
 - The pass bar is copied from the spec: **at least 80% of card terms caught** and **the wake phrase recognized at least 90% of the time**.
 - The match tolerance between a labeled mention and a transcript segment is ±10 seconds.
 - Normalization rules match the spec: lowercase, fold diacritics, drop apostrophes (straight and curly), turn every other non-alphanumeric character into a space, collapse whitespace.
@@ -1181,7 +1181,8 @@ Measures how well Apple's on-device `SpeechTranscriber` hears rules terms and th
 
 - Get everyone at the table to agree before recording.
 - Recordings and transcripts go in `tools/eval-harness/recordings/`, which is git-ignored. Never commit them.
-- Delete the recording and transcript once results are written up in `docs/phase0-results.md`.
+- Recordings may stay on your computer for re-scoring. They never leave `recordings/`.
+- Record with a separate app such as Voice Memos. Rules Lawyer itself never saves audio or transcripts.
 
 ## 1. Record a session
 
@@ -1274,10 +1275,10 @@ Create `docs/phase0-results.md` with these sections, filled in from the actual r
 - **Wake phrase mishearings:** every way "Rules Lawyer" was transcribed.
 - **Decision:** PASS (proceed with `SpeechTranscriber`) or FAIL (which fallback to try next), with one paragraph of reasoning.
 
-- [ ] **Step 3: Delete the recording**
+- [ ] **Step 3: Confirm the recording stays out of git**
 
-Run: `rm -f tools/eval-harness/recordings/session.m4a tools/eval-harness/recordings/session.jsonl`
-Expected: `git status` shows no files under `tools/eval-harness/recordings/` (it's ignored either way).
+Run: `git status --short tools/eval-harness/recordings/`
+Expected: no output. The recording and transcript stay on this computer for re-scoring and are never committed.
 
 - [ ] **Step 4: Commit**
 

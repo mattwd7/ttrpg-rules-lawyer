@@ -6,7 +6,8 @@ Measures how well Apple's on-device `SpeechTranscriber` hears rules terms and th
 
 - Get everyone at the table to agree before recording.
 - Recordings and transcripts go in `tools/eval-harness/recordings/`, which is git-ignored. Never commit them.
-- Delete the recording and transcript once results are written up in `docs/phase0-results.md`.
+- Recordings may stay on your computer for re-scoring. They never leave `recordings/`.
+- Record with a separate app such as Voice Memos. Rules Lawyer itself never saves audio or transcripts.
 
 ## 1. Record a session
 

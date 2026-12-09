@@ -30,7 +30,7 @@ Rules lookups during play (phone, browser, Google) interrupt the game's flow, es
 | Extensibility | Everything is a content pack: bundled SRD, imported packs, and My Entries |
 | Non-SRD content | Supplied by users through pack import or in-app entries (AI fill optional) |
 | Storage | SQLite via GRDB with FTS5 full-text search |
-| Audio and transcript | Audio never stored; transcript kept as a rolling 60-second in-memory buffer only |
+| Audio and transcript | The app never saves audio or transcripts; the transcript is kept only as a rolling 60-second in-memory buffer |
 
 ## Naming and legal constraints
 
@@ -194,7 +194,7 @@ In v1, `ruleset` is either `5e-2014` or `any`; later versions add values such as
   - A Whisper-based implementation is the contingency if phase 0 fails (see Testing).
 - On first run, the speech model downloads through `AssetInventory`. After that, transcription works fully offline.
 - v1 matches against **finalized** transcript segments only, not volatile partial results. The expected delay is about 1 to 3 seconds; phase 0 measures it.
-- Only a rolling buffer of about the last 60 seconds of finalized text is kept in memory. No audio or transcript is ever written to disk.
+- Only a rolling buffer of about the last 60 seconds of finalized text is kept in memory. No audio or transcript is ever written to disk, and there is no recording mode, not even for testing. Evaluation recordings are made outside the app (see Phase 0).
 
 ### Session lifecycle
 
@@ -338,7 +338,7 @@ Development is test-first. Tests check observable behavior using real objects; t
 
 ## Phase 0: speech recognition test (before any UI work)
 
-1. With the table's consent, record about one hour of a real session on the iPad lying in the middle of the table. The recording is used only for evaluation and deleted afterward.
+1. With the table's consent, record about one hour of a real session on the iPad lying in the middle of the table, using a separate recording app such as Voice Memos (never Rules Lawyer itself). The recording is used only for evaluation. It may be kept on the evaluator's computer for re-scoring, in the git-ignored `tools/eval-harness/recordings/`, and is never committed.
 2. Hand-label every term mentioned in a 15-minute sample.
 3. Run the recording through `tools/eval-harness` with `SpeechTranscriber`.
 4. Measure:
