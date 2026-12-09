@@ -3,3 +3,4 @@
 .build/
 .swiftpm/
 tools/eval-harness/recordings/
+tools/srd-converter/source/

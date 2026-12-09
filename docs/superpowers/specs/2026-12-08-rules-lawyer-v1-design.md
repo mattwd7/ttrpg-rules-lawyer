@@ -300,9 +300,9 @@ The app is split into local Swift packages, each with a single job:
 
 **Tools outside the app:**
 - `tools/srd-converter`
-  - Converts SRD 5.1 source data into the pack format. Candidate source: the community `5e-bits/5e-database`, after its license is checked.
+  - Converts SRD 5.1 source data into the pack format. Source: the community `5e-bits/5e-database` (MIT), pinned to one commit; the SRD 5.1 text itself is CC-BY-4.0.
   - Then merges a hand-curated **overlay** file (aliases, display sizes, spoken names, the curated feature and core-rules selections), so regenerating never overwrites curation.
-  - The output is the bundled `srd-5.1.json` pack.
+  - The output is the bundled `content/srd-5.1.json` pack, which is committed.
 - `tools/eval-harness`: a macOS command-line tool that runs recorded audio through the real `SpeechTranscriber` and `TermMatcher` and scores the results against hand-labeled terms. It's used for phase 0 and afterward as a regression benchmark.
 
 ## Error handling
@@ -385,5 +385,5 @@ Development is test-first. Tests check observable behavior using real objects; t
 | Shipping non-SRD spoken names (for example "Melf's") as hidden aliases | About 70% acceptable for public release | Review before going public; remove from the bundled overlay if needed |
 | AI fill fetching published rules text in a public App Store build | About 60% acceptable with the user's own key and user-initiated requests | Review before going public |
 | "TTRPG Rules Lawyer" name availability on the App Store | About 75% available (more distinctive than "Rules Lawyer") | Reserve the name in App Store Connect early |
-| License of the `5e-database` source data | Unverified | Check before phase 1; otherwise convert from the SRD 5.1 PDF |
+| License of the `5e-database` source data | Resolved: MIT for the data project; the SRD 5.1 text is CC-BY-4.0 | Attribution is in the pack's `license` field |
 | Provider APIs for structured output and web search | Believed available on both; details unverified as of this date | Recheck before phase 7 |
