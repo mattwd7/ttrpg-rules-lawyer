@@ -4,3 +4,5 @@
 .swiftpm/
 tools/eval-harness/recordings/
 tools/srd-converter/source/
+App/Config/Local.xcconfig
+xcuserdata/

@@ -1,0 +1,3 @@
+// Shared settings for every target. Signing lives in Local.xcconfig, which git ignores.
+// To run on an iPad, copy Local.xcconfig.example to Local.xcconfig and fill in your Team ID.
+#include? "Local.xcconfig"
