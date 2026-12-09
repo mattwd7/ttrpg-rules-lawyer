@@ -58,6 +58,8 @@ Rules lookups during play (phone, browser, Google) interrupt the game's flow, es
 **Features**
 
 - Always-on listening with on-device transcription
+- A live transcript strip with matched terms highlighted, and a label naming the transcription engine (see the [live transcript spec](2026-12-09-live-transcript-design.md))
+- Corrections: long-press misheard words in the strip to map them to a term (same spec)
 - Automatic detection and a feed of heard terms, shown in the list + reader layout
 - The "Rules Lawyer, …" voice command
 - Pin and mute from the feed, with undo
@@ -193,7 +195,7 @@ In v1, `ruleset` is either `5e-2014` or `any`; later versions add values such as
   - The fallback is `DictationTranscriber` when `SpeechTranscriber` isn't available on the device.
   - A Whisper-based implementation is the contingency if phase 0 fails (see Testing).
 - On first run, the speech model downloads through `AssetInventory`. After that, transcription works fully offline.
-- v1 matches against **finalized** transcript segments only, not volatile partial results. The expected delay is about 1 to 3 seconds; phase 0 measures it.
+- v1 matches against **finalized** transcript segments only, not volatile partial results. The expected delay is about 1 to 3 seconds; phase 0 measures it. Volatile results are shown in the live transcript strip for display only.
 - Only a rolling buffer of about the last 60 seconds of finalized text is kept in memory. No audio or transcript is ever written to disk, and there is no recording mode, not even for testing. Evaluation recordings are made outside the app (see Phase 0).
 
 ### Session lifecycle
@@ -243,6 +245,10 @@ In v1, `ruleset` is either `5e-2014` or `any`; later versions add values such as
 - Body text supports Dynamic Type.
 - When the feed isn't frozen, the reader shows the newest `card` item automatically. Chip items never take over the reader; they open only when tapped.
 
+**Bottom: the live transcript strip**
+- Three lines (collapsible to one) of what the app hears, with matched terms highlighted and the transcription engine named in a small label. Full behavior is in the [live transcript spec](2026-12-09-live-transcript-design.md).
+- The strip never freezes, even when the feed is held.
+
 **Freeze and resume**
 - Any touch on the main screen freezes the feed.
 - New detections queue behind an "↑ N new" button.
@@ -265,8 +271,8 @@ In v1, `ruleset` is either `5e-2014` or `any`; later versions add values such as
 
 ### Settings
 
-- **Listening:** the voice command toggle, the chime toggle, and the resume-after-idle duration
-- **Content:** ruleset (5e 2014), Content packs (import, enable or disable, reorder, delete, export My Entries), Muted terms (searchable, swipe to unmute)
+- **Listening:** the voice command toggle, the chime toggle, the resume-after-idle duration, the Show live transcript toggle, and the transcription engine, locale, and input device (read-only)
+- **Content:** ruleset (5e 2014), Content packs (import, enable or disable, reorder, delete, export My Entries), Muted terms (searchable, swipe to unmute), Corrections (searchable, swipe to delete)
 - **AI fill:** provider and API key
 - **About:** Attributions & licenses
 
@@ -276,20 +282,20 @@ The app is split into local Swift packages, each with a single job:
 
 | Package | Kind | Responsibility |
 |---|---|---|
-| `RulesContent` | Pure Swift | Pack and entry models (Codable), schema validation, normalization, term keys, collision and priority resolution |
-| `TermMatcher` | Pure Swift | Index construction, derivative generation, trie matching, phonetic matching, wake-phrase detection and request parsing, mute filtering → `Detection` events |
-| `Feed` | Pure Swift | Feed state: ordering and repeat mentions, pins, freeze and resume, "N new" queue, grouping chips into rows. Takes an injectable clock. |
-| `Listening` | Apple frameworks | Audio session and engine, the `TranscriptionEngine` protocol and its implementations, a stream of finalized segments, interruption and route handling |
-| `PackStore` | GRDB / SQLite | Persists packs, entries, mutes, pins, and settings; FTS5 search; imports through `RulesContent` validation |
+| `RulesContent` | Pure Swift | Pack and entry models (Codable), schema validation, normalization (with token ranges in the original text), term keys, collision and priority resolution |
+| `TermMatcher` | Pure Swift | Index construction, derivative generation, trie matching, phonetic matching, wake-phrase detection and request parsing, mute filtering, correction phrases → `ProcessedSegment` (detections plus highlight ranges) |
+| `Feed` | Pure Swift | Feed state: ordering and repeat mentions, pins, freeze and resume, "N new" queue, grouping chips into rows. `TranscriptBuffer` for the live strip. Takes an injectable clock. |
+| `Listening` | Apple frameworks | Audio session and engine, the `TranscriptionEngine` protocol and its implementations, streams of volatile and finalized text, engine name and input route, interruption and route handling |
+| `PackStore` | GRDB / SQLite | Persists packs, entries, mutes, pins, corrections, and settings; FTS5 search; imports through `RulesContent` validation |
 | `AIFill` | Network | The `EntryFillProvider` protocol and the Claude and Gemini implementations, Keychain access, schema-constrained requests |
 | App target | SwiftUI | Views and wiring |
 
 **Data flow during a session:**
 
 1. The microphone feeds `TranscriptionEngine`.
-2. `TranscriptionEngine` produces finalized segments.
-3. `TermMatcher` turns segments into `Detection` events, using the index built from `PackStore` and the current mutes.
-4. `Feed` applies the events to its state.
+2. `TranscriptionEngine` produces volatile text, which goes straight to the transcript buffer for display, and finalized segments.
+3. `TermMatcher` turns each finalized segment into a `ProcessedSegment` (detections plus highlights), using the index built from `PackStore`, the current mutes, and corrections.
+4. `Feed` applies the detections to its state, and the transcript buffer stores the segment.
 5. The SwiftUI views render that state.
 
 **Tools outside the app:**
@@ -357,15 +363,17 @@ Development is test-first. Tests check observable behavior using real objects; t
 
 ## Delivery phases (input to the implementation plan)
 
-0. Speech recognition test and eval harness
-1. `RulesContent` and the pack schema, plus `tools/srd-converter` and the curated overlay
-2. `TermMatcher`, including the voice command
-3. `PackStore` and search
-4. `Listening` and `Feed`
-5. Main screen UI (list + reader, freeze and resume, pin and mute)
-6. Settings, pack management, the muted-terms manager, My Entries and export
-7. AI fill
-8. Polish, accessibility, and a playtest at the table
+**Superseded on 2026-12-09.** The build order and the game-day line are now in the [live transcript spec](2026-12-09-live-transcript-design.md#build-order-and-game-day-line). In short:
+0. Speech test (done)
+1. Core logic plus the SRD converter
+2. Listening and the live transcript strip
+3. Main screen
+4. Pack import and search (the game-day line falls here)
+5. Corrections
+6. Settings and the muted-terms manager
+7. My Entries
+8. AI fill
+9. Polish
 
 ## Risks and open questions
 
