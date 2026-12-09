@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rules Lawyer content pack",
+  "description": "A JSON file of rules references that Rules Lawyer can import. See schema/example-pack.json.",
+  "type": "object",
+  "required": ["format", "schemaVersion", "id", "name", "version", "ruleset", "entries"],
+  "properties": {
+    "format": {"const": "rules-lawyer-pack"},
+    "schemaVersion": {"const": 1},
+    "id": {"type": "string", "minLength": 1, "description": "Stable, unique pack identifier, e.g. reverse-DNS."},
+    "name": {"type": "string", "minLength": 1},
+    "author": {"type": "string"},
+    "version": {"type": "integer", "minimum": 1, "description": "Increase this to replace an installed copy of the pack."},
+    "ruleset": {"enum": ["5e-2014", "any"]},
+    "license": {"type": "string", "description": "Attribution and license text shown in the app."},
+    "entries": {"type": "array", "items": {"$ref": "#/$defs/entry"}}
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "required": ["id", "name", "category", "body"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Unique within the pack and stable across versions."},
+        "name": {"type": "string", "minLength": 1},
+        "category": {"enum": ["condition", "spell", "action", "rule", "classFeature", "speciesTrait", "weapon", "weaponProperty", "armor", "magicItem", "feat", "other"]},
+        "body": {"type": "string", "minLength": 1, "description": "Markdown subset: paragraphs, bold, italic, bulleted and numbered lists, simple tables."},
+        "subtitle": {"type": "string"},
+        "aliases": {"type": "array", "items": {"type": "string"}, "description": "Other names people say, such as derivative forms or full spoken names."},
+        "displaySize": {"enum": ["card", "chip"], "description": "Omit to let the app infer it."},
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label", "value"],
+            "properties": {"label": {"type": "string"}, "value": {"type": "string"}}
+          }
+        },
+        "source": {"type": "string"}
+      }
+    }
+  }
+}
