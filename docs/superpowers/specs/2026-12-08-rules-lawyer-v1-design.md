@@ -380,7 +380,7 @@ Development is test-first. Tests check observable behavior using real objects; t
 | Item | Confidence or status | How it gets resolved |
 |---|---|---|
 | Built-in iPad microphone accuracy at a real table | About 65% it passes without an external mic; about 85% with one | Phase 0 |
-| Which iPad models support `SpeechTranscriber` | Unverified | Check Apple documentation and test on the target iPad during phase 0 |
+| Which iPad models support `SpeechTranscriber` | Apple doesn't publish a list. Reports tie it to the Neural Engine: 8-core chips are unsupported, 16-core chips work. Verified on the owner's iPad (9th gen, A13, iPadOS 26.7.3): `SpeechTranscriber.isAvailable` is false, so it runs Apple Dictation. | Resolved for this iPad. Other devices: check `isAvailable` at runtime; the Dictation fallback handles the rest |
 | Whether `SpeechTranscriber` supports custom vocabulary on current iPadOS | Not supported as of iPadOS 26 docs; iPadOS 27 changes unverified | Recheck docs before phase 2 |
 | Shipping non-SRD spoken names (for example "Melf's") as hidden aliases | About 70% acceptable for public release | Review before going public; remove from the bundled overlay if needed |
 | AI fill fetching published rules text in a public App Store build | About 60% acceptable with the user's own key and user-initiated requests | Review before going public |

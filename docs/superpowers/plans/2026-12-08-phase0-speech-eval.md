@@ -35,7 +35,7 @@ These were confirmed against the SDK's `Speech.swiftinterface`, and by a scratch
 - `SpeechAnalyzer(modules:)`; `analyzeSequence(from: AVAudioFile) async throws -> CMTime?`; `finalizeAndFinish(through: CMTime)`; `cancelAndFinishNow()`.
 - `SpeechTranscriber.Result` has `range: CMTimeRange` and `text: AttributedString`. The `.audioTimeRange` attribute option is not needed to get segment times.
 - `SpeechTranscriber` exposes no custom vocabulary (`contextualStrings` is only documented for `DictationTranscriber`).
-- `assetInstallationRequest` returns a request even when the model is already installed. `downloadAndInstall()` is then a fast no-op.
+- `assetInstallationRequest` returns a request even when the model is already installed. `downloadAndInstall()` is then a fast no-op. In a UI, check `AssetInventory.status(forModules:) != .installed` first, or a "downloading" message shows on every start (seen on an iPad 9th gen with `DictationTranscriber`).
 - **Verification:** every file block in this plan was extracted and built in a scratch copy. All 24 tests passed, and the Task 6 smoke runs produced the expected outputs.
 - Sample output from the scratch run: `"Rules, lawyer, look up the light spell."` and `"Then I cast fireball, an Eldridge blast."`. Both are useful reminders of why normalization and alias discovery matter.
 

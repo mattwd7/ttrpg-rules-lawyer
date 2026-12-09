@@ -916,7 +916,10 @@ public actor AppleSpeechEngine: TranscriptionEngine {
         self.eventContinuation = eventContinuation
 
         do {
-            if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
+            // `assetInstallationRequest` can return a request even when the model is installed (seen with
+            // DictationTranscriber on an iPad 9th gen), so only ask for one when the status says it's needed.
+            if await AssetInventory.status(forModules: [module]) != .installed,
+               let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
                 await onDownloadingModel()
                 try await request.downloadAndInstall()
             }
@@ -3261,7 +3264,7 @@ Replace `ABCDE12345` with the Team ID from [developer.apple.com/account](https:/
 - [ ] **Step 3: Checklist at the table**
 
 - [ ] Tap Start listening and allow the microphone. If "Downloading the speech model…" appears, it finishes and the status changes to listening (green dot).
-- [ ] The strip's engine label says **Apple Speech**. If it says Apple Dictation, note it: that answers the spec's open question about this iPad.
+- [ ] The strip's engine label says **Apple Speech**. If it says Apple Dictation, note it: that answers the spec's open question about this iPad. (Result on the owner's iPad 9th gen, iPadOS 26.7.3: Apple Dictation, because its 8-core Neural Engine doesn't support `SpeechTranscriber`.)
 - [ ] The indicator popover shows the engine, "English (United States)", and "iPad microphone" (or your external mic).
 - [ ] Words appear dimmed and italic as you speak, then settle into plain text.
 - [ ] "I cast fireball" underlines fireball in purple. Tapping it opens Fireball in the reader.
