@@ -21,6 +21,17 @@ struct Score: ParsableCommand {
         let termList = try JSONDecoder().decode([TermSpec].self, from: Data(contentsOf: URL(fileURLWithPath: terms)))
         let labelSet = try JSONDecoder().decode(Labels.self, from: Data(contentsOf: URL(fileURLWithPath: labels)))
 
+        let duplicates = Scorer.duplicateTerms(in: termList)
+        guard duplicates.isEmpty else {
+            throw ValidationError("Duplicate term names in \(terms): \(duplicates.joined(separator: ", "))")
+        }
+
+        let outside = Scorer.mentionsOutsideWindow(labels: labelSet)
+        guard outside.isEmpty else {
+            let list = outside.map { "\($0.term) at \($0.time) s" }.joined(separator: ", ")
+            throw ValidationError("Labels fall outside the window \(labelSet.windowStart)–\(labelSet.windowEnd) s: \(list)")
+        }
+
         let unknown = Scorer.unknownTerms(labels: labelSet, terms: termList)
         guard unknown.isEmpty else {
             throw ValidationError("Labels mention terms missing from \(terms): \(unknown.joined(separator: ", "))")

@@ -37,4 +37,21 @@ import Testing
         #expect(text.contains("(window 1:00–2:05)"))
         #expect(text.contains("Result: FAIL"))
     }
+
+    @Test func printsPassWhenBothTargetsAreMet() {
+        let report = ScoreReport(cardMentions: 5, cardHits: 4, cardDetections: 4, cardTruePositives: 4, chipDetections: 0, wakeMentions: 10, wakeHits: 9, misses: [], falseAlarms: [])
+
+        let text = ReportFormatter.format(report, labels: Labels(windowStart: 0, windowEnd: 60, mentions: []))
+
+        #expect(text.contains("Result: PASS"))
+    }
+
+    @Test func printsTheTargetsTheScorerUses() {
+        let report = ScoreReport(cardMentions: 1, cardHits: 1, cardDetections: 1, cardTruePositives: 1, chipDetections: 0, wakeMentions: 1, wakeHits: 1, misses: [], falseAlarms: [])
+
+        let text = ReportFormatter.format(report, labels: Labels(windowStart: 0, windowEnd: 60, mentions: []))
+
+        #expect(text.contains("[target ≥ \(Int(Scorer.cardRecallTarget * 100))%]"))
+        #expect(text.contains("[target ≥ \(Int(Scorer.wakeRecallTarget * 100))%]"))
+    }
 }

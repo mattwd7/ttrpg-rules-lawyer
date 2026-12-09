@@ -90,4 +90,88 @@ import Testing
         ])
         #expect(Scorer.unknownTerms(labels: bad, terms: terms) == ["Toll the Dead"])
     }
+
+    // MARK: thresholds, boundaries, and validation
+
+    func hitsAndMisses(term: String, spoken: String, hits: Int, of total: Int) -> (segments: [TranscriptSegment], labels: Labels) {
+        let times = (0..<total).map { Double($0) * 100 }
+        let segments = times.prefix(hits).map { TranscriptSegment(start: $0, end: $0 + 2, text: spoken) }
+        let labels = Labels(windowStart: 0, windowEnd: Double(total) * 100, mentions: times.map { LabeledMention(time: $0 + 1, term: term) })
+        return (Array(segments), labels)
+    }
+
+    func scoreTerm(_ term: String, spoken: String, hits: Int, of total: Int, plus other: (segments: [TranscriptSegment], labels: Labels)? = nil) -> ScoreReport {
+        var (segments, labels) = hitsAndMisses(term: term, spoken: spoken, hits: hits, of: total)
+        if let other {
+            segments += other.segments
+            labels = Labels(windowStart: 0, windowEnd: max(labels.windowEnd, other.labels.windowEnd), mentions: labels.mentions + other.labels.mentions)
+        }
+        let detections = NaiveMatcher(terms: terms).detections(in: segments)
+        return Scorer.score(segments: segments, detections: detections, labels: labels, terms: terms)
+    }
+
+    @Test func passesAtExactlyEightyPercentCardRecallAndNinetyPercentWakeRecall() {
+        let wake = hitsAndMisses(term: "Rules Lawyer", spoken: "rules lawyer", hits: 9, of: 10)
+        let report = scoreTerm("Fireball", spoken: "fireball", hits: 4, of: 5, plus: wake)
+
+        #expect(report.cardRecall == 0.8)
+        #expect(report.wakeRecall == 0.9)
+        #expect(report.passes)
+    }
+
+    @Test func failsJustBelowEitherThreshold() {
+        let wakeOk = hitsAndMisses(term: "Rules Lawyer", spoken: "rules lawyer", hits: 9, of: 10)
+        let wakeLow = hitsAndMisses(term: "Rules Lawyer", spoken: "rules lawyer", hits: 8, of: 10)
+
+        #expect(scoreTerm("Fireball", spoken: "fireball", hits: 3, of: 5, plus: wakeOk).passes == false)
+        #expect(scoreTerm("Fireball", spoken: "fireball", hits: 4, of: 5, plus: wakeLow).passes == false)
+    }
+
+    @Test func failsWhenNothingWasLabeled() {
+        let empty = Labels(windowStart: 0, windowEnd: 600, mentions: [])
+        let detections = NaiveMatcher(terms: terms).detections(in: segments)
+
+        let report = Scorer.score(segments: segments, detections: detections, labels: empty, terms: terms)
+
+        #expect(report.cardRecall == nil)
+        #expect(report.passes == false)
+    }
+
+    @Test func toleranceBoundaryIsInclusive() {
+        let detection = [TranscriptSegment(start: 100, end: 102, text: "fireball")]
+        func hits(at time: Double) -> Int {
+            let labels = Labels(windowStart: 0, windowEnd: 600, mentions: [LabeledMention(time: time, term: "Fireball")])
+            let found = NaiveMatcher(terms: terms).detections(in: detection)
+            return Scorer.score(segments: detection, detections: found, labels: labels, terms: terms).cardHits
+        }
+
+        #expect(hits(at: 90) == 1)
+        #expect(hits(at: 112) == 1)
+        #expect(hits(at: 89.9) == 0)
+        #expect(hits(at: 112.1) == 0)
+    }
+
+    @Test func reportsMentionsOutsideTheWindow() {
+        let labels = Labels(windowStart: 100, windowEnd: 200, mentions: [
+            LabeledMention(time: 50, term: "Fireball"),
+            LabeledMention(time: 150, term: "Fireball"),
+            LabeledMention(time: 250, term: "Fireball"),
+            LabeledMention(time: 50, term: "Shield"),
+        ])
+
+        let outside = Scorer.mentionsOutsideWindow(labels: labels)
+
+        #expect(outside == [
+            LabeledMention(time: 50, term: "Fireball"),
+            LabeledMention(time: 250, term: "Fireball"),
+            LabeledMention(time: 50, term: "Shield"),
+        ])
+    }
+
+    @Test func reportsDuplicateTermNamesAfterNormalizing() {
+        let duplicated = terms + [TermSpec(name: "FIREBALL", kind: .chip)]
+
+        #expect(Scorer.duplicateTerms(in: duplicated) == ["FIREBALL"])
+        #expect(Scorer.duplicateTerms(in: terms) == [])
+    }
 }

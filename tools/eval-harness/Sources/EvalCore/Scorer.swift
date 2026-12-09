@@ -18,7 +18,7 @@ public struct ScoreReport: Equatable, Sendable {
     public var cardRecall: Double? { ratio(cardHits, cardMentions) }
     public var cardPrecision: Double? { ratio(cardTruePositives, cardDetections) }
     public var wakeRecall: Double? { ratio(wakeHits, wakeMentions) }
-    public var passes: Bool { (cardRecall ?? 0) >= 0.8 && (wakeRecall ?? 0) >= 0.9 }
+    public var passes: Bool { (cardRecall ?? 0) >= Scorer.cardRecallTarget && (wakeRecall ?? 0) >= Scorer.wakeRecallTarget }
 
     private func ratio(_ numerator: Int, _ denominator: Int) -> Double? {
         denominator == 0 ? nil : Double(numerator) / Double(denominator)
@@ -27,6 +27,21 @@ public struct ScoreReport: Equatable, Sendable {
 
 public enum Scorer {
     public static let tolerance: Double = 10
+    public static let cardRecallTarget: Double = 0.8
+    public static let wakeRecallTarget: Double = 0.9
+
+    public static func mentionsOutsideWindow(labels: Labels) -> [LabeledMention] {
+        labels.mentions.filter { $0.time < labels.windowStart || $0.time > labels.windowEnd }
+    }
+
+    public static func duplicateTerms(in terms: [TermSpec]) -> [String] {
+        var seen = Set<String>()
+        var reported = Set<String>()
+        return terms.map(\.name).filter { name in
+            let key = Normalizer.normalize(name)
+            return !seen.insert(key).inserted && reported.insert(key).inserted
+        }
+    }
 
     public static func unknownTerms(labels: Labels, terms: [TermSpec]) -> [String] {
         let known = Set(terms.map { Normalizer.normalize($0.name) })
