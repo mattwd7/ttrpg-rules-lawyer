@@ -40,7 +40,7 @@ A 3-minute spoken reading of `docs/test-script-combat-encounter.md` (synthesized
 ### What runs early
 
 - The detection engine gets a **preview**: it matches the settled prefix of the in-progress text with the current index, mutes, and command setting, and doesn't change the engine's state (no follow-up window starts).
-- **One-word lookahead.** A match counts only if at least one settled word follows it, or the whole in-progress text is settled. This stops "Shield" from firing when "Shield of Faith" is still being said, and "Rules lawyer, look up magic" from resolving before "missile".
+- **Waiting for longer terms.** Until the whole in-progress text is settled, an ambient match waits while the settled words at the end could still grow into a longer term, and a voice command waits for a settled word after the name. This stops "Shield" from firing while "Shield of Faith" is still being said, and "Rules lawyer, look up magic" from resolving before "missile".
 - **Ambient matches** (`heard`) and **resolved voice commands** (`asked`) can be applied early. Applying is exactly what a finalized segment does today: `FeedModel.apply`, and the chime for `asked`.
 - **Final-only:** "Couldn't find" (`notFound`), because it needs the whole request; and follow-up requests after a bare "Rules lawyer", because they depend on the engine's follow-up state.
 
@@ -72,7 +72,7 @@ A 3-minute spoken reading of `docs/test-script-combat-encounter.md` (synthesized
 
 - The strip stays **1 or 3 lines tall** (unchanged). Its content now scrolls through the whole buffer.
 - **Following:** while scrolled to the bottom, the strip shows the newest text as it arrives, as today.
-- **Scrolling back:** dragging the strip's text up stops it following. A small **"Jump to latest"** button appears at the strip's trailing edge. Scrolling counts as a touch, so it holds the feed.
+- **Scrolling back:** dragging the strip's text down to earlier lines stops it following. A small **"Jump to latest"** button appears at the strip's trailing edge. Scrolling counts as a touch, so it holds the feed.
 - **Returning to live:** tapping "Jump to latest", scrolling to the bottom, or whenever the feed resumes (after the idle period, or the user taps "Show new").
 - The drag handle and its collapse/expand gesture are unchanged.
 
@@ -88,7 +88,7 @@ A 3-minute spoken reading of `docs/test-script-combat-encounter.md` (synthesized
 
 | Package | Change |
 |---|---|
-| `TermMatcher` | A pure `SettledText` tracker (in-progress updates in, settled token count out) and `DetectionEngine.preview(_:settledTokens:isFullySettled:)`, which returns a `ProcessedSegment` without changing state. |
+| `TermMatcher` | A pure `SettledText` tracker (in-progress updates in, settled token count out); `PhraseIndex.couldExtend`, which says whether the words at the end could still become a longer term; and `DetectionEngine.preview(_:settledTokens:)`, which returns a `ProcessedSegment` without changing state. The text counts as fully settled when every token is settled. |
 | `Feed` | `TranscriptBuffer` keeps lines within 3 minutes of its newest line; `prune(now:)` goes away. It also stores the in-progress preview's highlights. |
 | `Listening` | `SpeechTranscriber` adds `fastResults`. |
 | `LiveSession` | `SessionModel` runs previews on in-progress updates and on its tick, applies early detections, keeps the waiting list, and skips confirmed ones on finalization. `StripWords` draws in-progress highlights. |
@@ -97,7 +97,7 @@ A 3-minute spoken reading of `docs/test-script-combat-encounter.md` (synthesized
 ## Testing
 
 - **`SettledText`** (with a controlled clock): settling after 1 second; a changed word resets it and everything after it; case and punctuation changes don't; a fully paused hypothesis settles completely; a new hypothesis starts unsettled.
-- **`DetectionEngine.preview`:** lookahead (no "Shield" while "Shield of Faith" is in progress; it fires once a later word settles or everything settles); `asked` resolves early; `notFound` and follow-ups don't; the engine's follow-up state is untouched.
+- **`DetectionEngine.preview`:** waiting for longer terms (no "Shield" while "Shield of Faith" could still form; it fires once a different word settles or everything settles); a voice command waits for a word after the name; `asked` resolves early; `notFound` and follow-ups don't; the engine's follow-up state is untouched.
 - **`SessionModel`:** an early detection reaches the feed before finalization; the finalized segment doesn't apply it twice; a partly finalized hypothesis doesn't re-apply what's still in progress; waiting entries expire after 90 seconds; muted terms stay silent early; the chime plays once.
 - **`TranscriptBuffer`:** the 3-minute window counts from the newest line; nothing is dropped during silence.
 - **UI tests (demo mode):** scrolling back shows "Jump to latest" and holds the feed; tapping it returns to the newest line; the strip returns when the feed resumes.
