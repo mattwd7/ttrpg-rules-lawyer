@@ -8,7 +8,7 @@ final class MainScreenUITests: XCTestCase {
     @MainActor
     private func launchListening(_ extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "-demoFast", "-resetPreferences"] + extraArguments
+        app.launchArguments = ["-demo", "-demoFast", "-resetDemoData"] + extraArguments
         app.launch()
         app.buttons["listeningButton"].tap()
         return app

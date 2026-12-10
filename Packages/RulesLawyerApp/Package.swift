@@ -11,6 +11,7 @@ let package = Package(
     dependencies: [
         .package(path: "../RulesLawyerCore"),
         .package(path: "../Listening"),
+        .package(path: "../PackStore"),
     ],
     targets: [
         .target(
@@ -20,6 +21,7 @@ let package = Package(
                 .product(name: "TermMatcher", package: "RulesLawyerCore"),
                 .product(name: "Feed", package: "RulesLawyerCore"),
                 .product(name: "Listening", package: "Listening"),
+                .product(name: "PackStore", package: "PackStore"),
             ]
         ),
         .target(
@@ -29,6 +31,7 @@ let package = Package(
                 .product(name: "RulesContent", package: "RulesLawyerCore"),
                 .product(name: "Feed", package: "RulesLawyerCore"),
                 .product(name: "Listening", package: "Listening"),
+                .product(name: "PackStore", package: "PackStore"),
             ]
         ),
         .testTarget(
@@ -39,6 +42,7 @@ let package = Package(
                 .product(name: "TermMatcher", package: "RulesLawyerCore"),
                 .product(name: "Feed", package: "RulesLawyerCore"),
                 .product(name: "Listening", package: "Listening"),
+                .product(name: "PackStore", package: "PackStore"),
             ]
         ),
         .testTarget(name: "AppUITests", dependencies: ["AppUI"]),

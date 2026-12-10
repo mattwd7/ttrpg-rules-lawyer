@@ -1,9 +1,10 @@
 import LiveSession
 import SwiftUI
 
-/// The Listening section of Settings. The other sections arrive with the settings step.
+/// Settings: Listening and Content packs. The other sections arrive with the settings step.
 struct SettingsView: View {
     let session: SessionModel
+    let packs: PackManager
     @AppStorage(SettingsKey.showLiveTranscript) private var showLiveTranscript = true
     @AppStorage(SettingsKey.voiceCommandEnabled) private var voiceCommandEnabled = true
     @AppStorage(SettingsKey.chimeEnabled) private var chimeEnabled = true
@@ -29,6 +30,10 @@ struct SettingsView: View {
                     LabeledContent("Language", value: session.listening.info?.localeName ?? "Shown once listening starts")
                     LabeledContent("Input", value: session.listening.info?.inputName ?? "Shown once listening starts")
                 }
+                Section("Content") {
+                    NavigationLink("Content packs") { PackListView(packs: packs) }
+                        .accessibilityIdentifier("contentPacksLink")
+                }
             }
             .navigationTitle("Settings")
             .toolbar {
@@ -37,5 +42,6 @@ struct SettingsView: View {
                 }
             }
         }
+        .modifier(PackNoticePresenter(packs: packs, isActive: true))
     }
 }

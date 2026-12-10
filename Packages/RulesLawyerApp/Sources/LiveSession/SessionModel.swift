@@ -28,7 +28,7 @@ public final class SessionModel {
     public private(set) var muteToast: MuteToast?
     public private(set) var device = DeviceConditions()
     public let listening: ListeningController
-    public let library: ContentLibrary
+    public private(set) var library: ContentLibrary
     public var settings = ListeningSettings() {
         didSet { applySettings() }
     }
@@ -54,10 +54,7 @@ public final class SessionModel {
         self.listening = ListeningController(engine: engine, sleep: sleep)
         self.now = now
         self.chime = chime
-        let at = now()
-        for keys in preferences.pinned where !library.entries(for: keys).isEmpty {
-            feed.pin(.terms(keys), displaySize: library.displaySize(for: keys), at: at)
-        }
+        restorePins()
         applySettings()
         listening.onEvent = { [weak self] event in self?.handle(event) }
         listening.onStatusChange = { [weak self] status in
@@ -117,6 +114,14 @@ public final class SessionModel {
         select(.terms(keys))
     }
 
+    /// Opens a search result. It joins the top of the feed like an asked term, even a muted one,
+    /// and holds the feed so it stays open for reading.
+    public func openSearchResult(_ term: TermKey) {
+        let at = now()
+        feed.apply(.asked(keys: [term]), at: at)
+        feed.select(.terms([term]), at: at)
+    }
+
     /// Any touch on the list or reader holds the feed.
     public func touch() {
         feed.touch(at: now())
@@ -129,6 +134,34 @@ public final class SessionModel {
     /// Removes everything except pinned items.
     public func clearFeed() {
         feed.clear()
+    }
+
+    // MARK: Content
+
+    /// Switches to new content after packs change. Matching uses the new index, items whose terms are gone
+    /// leave the feed, and saved pins reappear, in pin order, once all their terms are available again.
+    public func replaceLibrary(_ library: ContentLibrary) {
+        self.library = library
+        detector.index = library.index
+        for item in feed.pinned {
+            feed.unpin(item.id)
+        }
+        let gone = Set(feed.heard.flatMap { item -> [TermKey] in
+            guard case .terms(let keys) = item.id else { return [] }
+            return keys.filter { library.entry(for: $0) == nil }
+        })
+        for term in gone.sorted() {
+            _ = feed.removeTerm(term)
+        }
+        restorePins()
+    }
+
+    /// Shows each saved pin whose terms are all in the library. The others stay saved but hidden.
+    private func restorePins() {
+        let at = now()
+        for keys in preferences.pinned where keys.allSatisfy({ library.entry(for: $0) != nil }) {
+            feed.pin(.terms(keys), displaySize: library.displaySize(for: keys), at: at)
+        }
     }
 
     // MARK: Pins

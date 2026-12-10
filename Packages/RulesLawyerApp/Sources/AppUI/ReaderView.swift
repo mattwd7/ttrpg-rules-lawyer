@@ -21,7 +21,7 @@ struct ReaderView: View {
                 case .notFound(let query)?:
                     ContentUnavailableView("Couldn't find “\(query)”", systemImage: "questionmark.circle", description: Text("No entry in your packs matches what was asked."))
                 case nil:
-                    ContentUnavailableView("Nothing open", systemImage: "book", description: Text("The newest term you mention opens here. Tap any item to read it."))
+                    NothingOpenView()
                 }
             }
         }
@@ -30,24 +30,49 @@ struct ReaderView: View {
     }
 }
 
-/// One feed item. An ambiguous item shows its first term and links to the others.
+private struct NothingOpenView: View {
+    var body: some View {
+        ContentUnavailableView("Nothing open", systemImage: "book", description: Text("The newest term you mention opens here. Tap any item to read it."))
+    }
+}
+
+/// One feed item. An ambiguous item shows its first term and links to the others. A term in several packs
+/// shows the highest-priority pack's version, with a switcher for the rest.
 private struct ItemReader: View {
     let session: SessionModel
     let item: FeedItemKey
     let entries: [Entry]
     @State private var chosen: TermKey?
+    @State private var chosenPack: String?
 
     var body: some View {
         let entry = entries.first { $0.termKey == chosen } ?? entries.first
         if let entry {
+            let sources = session.library.sources(for: entry.termKey)
+            let shown = sources.first { $0.packID == chosenPack } ?? sources.first
             ScrollView {
-                EntryReader(session: session, item: item, entry: entry, others: entries.filter { $0.termKey != entry.termKey }) { chosen = $0 }
-                    .padding(28)
-                    .frame(maxWidth: 760, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                EntryReader(
+                    session: session,
+                    item: item,
+                    entry: shown?.entry ?? entry,
+                    others: entries.filter { $0.termKey != entry.termKey },
+                    sources: sources,
+                    shownPack: Binding(get: { shown?.packID ?? "" }, set: { chosenPack = $0 })
+                ) {
+                    chosen = $0
+                    chosenPack = nil
+                }
+                .padding(28)
+                .frame(maxWidth: 760, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .id(entry.termKey)
-            .onChange(of: item) { chosen = nil }
+            .onChange(of: item) {
+                chosen = nil
+                chosenPack = nil
+            }
+        } else {
+            NothingOpenView()
         }
     }
 }
@@ -57,6 +82,8 @@ private struct EntryReader: View {
     let item: FeedItemKey
     let entry: Entry
     let others: [Entry]
+    let sources: [SourcedEntry]
+    @Binding var shownPack: String
     let choose: (TermKey) -> Void
 
     var body: some View {
@@ -94,6 +121,17 @@ private struct EntryReader: View {
                     }
                 }
                 .font(.subheadline)
+            }
+
+            if sources.count > 1 {
+                Picker("Pack", selection: $shownPack) {
+                    ForEach(sources) { source in
+                        Text(source.packName).tag(source.packID)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 420)
+                .accessibilityIdentifier("packSwitcher")
             }
 
             if !entry.facts.isEmpty {

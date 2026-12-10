@@ -2,7 +2,6 @@ import Foundation
 import RulesContent
 
 /// What the app remembers between launches: muted terms and pinned items, keyed by term so they survive pack updates.
-/// The pack storage step moves this into its database with a one-time import of the file.
 public struct TermPreferences: Codable, Equatable, Sendable {
     public static let currentVersion = 1
 
@@ -38,7 +37,8 @@ public protocol TermPreferencesStore: Sendable {
     func save(_ preferences: TermPreferences)
 }
 
-/// Stores preferences as one small JSON file.
+/// Stores preferences as one small JSON file. Builds before the pack database used it; the app now only reads it
+/// once, to import it with `DatabasePreferencesStore.importFile`.
 public struct FileTermPreferencesStore: TermPreferencesStore {
     public let url: URL
 

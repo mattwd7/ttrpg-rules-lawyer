@@ -7,12 +7,14 @@ import UIKit
 
 struct MainScreen: View {
     let session: SessionModel
+    let packs: PackManager
     @AppStorage(SettingsKey.showLiveTranscript) private var showLiveTranscript = true
     @AppStorage(SettingsKey.voiceCommandEnabled) private var voiceCommandEnabled = true
     @AppStorage(SettingsKey.chimeEnabled) private var chimeEnabled = true
     @AppStorage(SettingsKey.resumeAfterSeconds) private var resumeAfterSeconds = 20
     @State private var showingSettings = false
     @State private var contentFrame = CGRect.zero
+    @State private var searchText = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,8 +23,14 @@ struct MainScreen: View {
             DeviceBannersView(banners: session.device.banners)
             GeometryReader { geometry in
                 HStack(spacing: 0) {
-                    FeedListView(session: session)
-                        .frame(width: geometry.size.width * 0.36)
+                    Group {
+                        if isSearching {
+                            SearchResultsView(session: session, packs: packs, query: searchText)
+                        } else {
+                            FeedListView(session: session)
+                        }
+                    }
+                    .frame(width: geometry.size.width * 0.36)
                     Divider()
                     ReaderView(session: session)
                 }
@@ -41,7 +49,8 @@ struct MainScreen: View {
         #if canImport(UIKit)
         .background { TouchObserver(region: contentFrame) { session.touch() } }
         #endif
-        .sheet(isPresented: $showingSettings) { SettingsView(session: session) }
+        .sheet(isPresented: $showingSettings) { SettingsView(session: session, packs: packs) }
+        .modifier(PackNoticePresenter(packs: packs, isActive: !showingSettings))
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
@@ -50,6 +59,7 @@ struct MainScreen: View {
         }
         .task { await AudioSessionMonitor.run(for: session.listening) }
         .task { await DeviceMonitor.run(for: session) }
+        .onChange(of: searchText) { session.touch() }
         .onChange(of: settings, initial: true) { _, settings in
             session.settings = settings
         }
@@ -58,6 +68,10 @@ struct MainScreen: View {
             UIApplication.shared.isIdleTimerDisabled = active
             #endif
         }
+    }
+
+    private var isSearching: Bool {
+        !searchText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     private var settings: ListeningSettings {
@@ -69,6 +83,7 @@ struct MainScreen: View {
             Text("Rules Lawyer").font(.title2.bold())
             ListeningIndicator(session: session)
             Spacer()
+            SearchField(text: $searchText)
             if session.feed.newCount > 0 {
                 Button("↑ \(session.feed.newCount) new") { session.showNew() }
                     .buttonStyle(.bordered)
