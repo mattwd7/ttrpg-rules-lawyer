@@ -32,7 +32,7 @@ final class LiveStripUITests: XCTestCase {
         app.launchArguments = ["-demo"]
         app.launch()
 
-        let strip = app.otherElements["transcriptStrip"]
+        let strip = app.scrollViews["transcriptStrip"]
         let shownAtLaunch = strip.waitForExistence(timeout: 5)
 
         toggleLiveTranscript(in: app)

@@ -88,8 +88,40 @@ public struct DetectionEngine: Sendable {
         return output.segment(segment)
     }
 
-    private func ambient(_ words: [String], into output: inout Output) {
-        for match in index.matches(in: words, fuzzy: .cardsOnly) {
+    /// Matches the settled start of in-progress text, without changing the engine's state.
+    ///
+    /// Only the first `settledTokens` tokens are matched. Until every token is settled, a match waits while more
+    /// words could still make it a longer term ("shield" before "of faith"), and a voice command waits for a word
+    /// after the requested name, which may be a category word ("light" before "spell"). "Couldn't find" and
+    /// follow-up requests after a bare wake phrase wait for the finalized text.
+    public func preview(_ text: String, settledTokens: Int) -> ProcessedSegment {
+        let tokens = Normalizer.tokenize(text)
+        let count = min(max(settledTokens, 0), tokens.count)
+        var output = Output(tokens: tokens)
+        guard count > 0, awaitingRequestSince == nil else { return output.segment(text) }
+        let words = tokens[..<count].map(\.text)
+        let isComplete = count == tokens.count
+        let ready: (Range<Int>) -> Bool = { range in isComplete || !index.couldExtend(range, in: words) }
+
+        guard commandsEnabled, let wake = parser.findWake(in: words) else {
+            ambient(words, into: &output, where: ready)
+            return output.segment(text)
+        }
+        ambient(Array(words[..<wake.lowerBound]), into: &output, where: ready)
+        let request = parser.parseRequest(Array(words[wake.upperBound...]))
+        if !request.isEmpty, let match = requestMatch(request) {
+            let range = match.range.shifted(by: wake.upperBound)
+            if isComplete || (range.upperBound < count && ready(range)) {
+                output.highlight(wake, .wake, [])
+                output.detections.append(.asked(keys: match.keys))
+                output.highlight(range, .asked, match.keys)
+            }
+        }
+        return output.segment(text)
+    }
+
+    private func ambient(_ words: [String], into output: inout Output, where accept: (Range<Int>) -> Bool = { _ in true }) {
+        for match in index.matches(in: words, fuzzy: .cardsOnly) where accept(match.tokenRange) {
             let keys = match.keys.subtracting(muted)
             guard !keys.isEmpty else { continue }
             let size: DisplaySize = keys.contains { index.terms[$0]?.displaySize == .card } ? .card : .chip
@@ -99,15 +131,23 @@ public struct DetectionEngine: Sendable {
     }
 
     private func resolve(_ request: CommandRequest, startingAt start: Int, into output: inout Output) {
-        if let best = bestMatch(request.tokens, category: request.category) {
-            output.detections.append(.asked(keys: best.keys))
-            output.highlight(best.range.shifted(by: start + request.offset), .asked, best.keys)
-        } else if request.category != nil, let best = bestMatch(request.fullTokens, category: nil) {
-            output.detections.append(.asked(keys: best.keys))
-            output.highlight(best.range.shifted(by: start + request.fullOffset), .asked, best.keys)
+        if let match = requestMatch(request) {
+            output.detections.append(.asked(keys: match.keys))
+            output.highlight(match.range.shifted(by: start), .asked, match.keys)
         } else {
             output.detections.append(.notFound(query: request.fullTokens.joined(separator: " ")))
         }
+    }
+
+    /// The requested term and its range within the request's words, if anything matches.
+    private func requestMatch(_ request: CommandRequest) -> (range: Range<Int>, keys: Set<TermKey>)? {
+        if let best = bestMatch(request.tokens, category: request.category) {
+            return (best.range.shifted(by: request.offset), best.keys)
+        }
+        if request.category != nil, let best = bestMatch(request.fullTokens, category: nil) {
+            return (best.range.shifted(by: request.fullOffset), best.keys)
+        }
+        return nil
     }
 
     private func bestMatch(_ words: [String], category: TermCategory?) -> (range: Range<Int>, keys: Set<TermKey>)? {

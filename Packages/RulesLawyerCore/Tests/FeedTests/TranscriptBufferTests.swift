@@ -1,4 +1,5 @@
 import Foundation
+import RulesContent
 import Testing
 import TermMatcher
 @testable import Feed
@@ -21,7 +22,8 @@ import TermMatcher
         var buffer = TranscriptBuffer()
         buffer.setVolatile("everybody in that")
         buffer.setVolatile("everybody in that room make a")
-        #expect(buffer.volatile == "everybody in that room make a")
+        #expect(buffer.volatile?.text == "everybody in that room make a")
+        #expect(buffer.volatile?.highlights == [])
 
         buffer.append(segment("Everybody in that room, make a dex save."), at: at(1))
         #expect(buffer.volatile == nil)
@@ -30,25 +32,37 @@ import TermMatcher
         #expect(buffer.volatile == nil)
     }
 
-    @Test func keepsOnlyTheLastWindow() {
+    @Test func keepsThreeMinutesBeforeTheNewestLine() {
         var buffer = TranscriptBuffer()
         buffer.append(segment("one"), at: at(0))
-        buffer.append(segment("two"), at: at(30))
-        buffer.append(segment("three"), at: at(61))
+        buffer.append(segment("two"), at: at(100))
+        buffer.append(segment("three"), at: at(180))
+        #expect(buffer.lines.map(\.segment.text) == ["one", "two", "three"])
 
-        #expect(buffer.lines.map(\.segment.text) == ["two", "three"])
-
-        buffer.prune(now: at(90))
-        #expect(buffer.lines.map(\.segment.text) == ["two", "three"])
-
-        buffer.prune(now: at(91))
-        #expect(buffer.lines.map(\.segment.text) == ["three"])
+        buffer.append(segment("four"), at: at(181))
+        #expect(buffer.lines.map(\.segment.text) == ["two", "three", "four"])
     }
 
     @Test func windowIsAdjustable() {
         var buffer = TranscriptBuffer(window: 10)
         buffer.append(segment("old"), at: at(0))
-        buffer.prune(now: at(11))
-        #expect(buffer.lines.isEmpty)
+        buffer.append(segment("new"), at: at(11))
+        #expect(buffer.lines.map(\.segment.text) == ["new"])
+    }
+
+    @Test func previewHighlightsApplyOnlyToTheSameText() {
+        let key = TermKey(category: .spell, name: "Fireball")
+        var buffer = TranscriptBuffer()
+        buffer.setVolatile("I cast fireball at")
+        let text = "I cast fireball at"
+        let highlight = Highlight(range: text.range(of: "fireball")!, kind: .card, keys: [key])
+        let preview = ProcessedSegment(text: text, detections: [.heard(keys: [key], displaySize: .card)], highlights: [highlight])
+
+        buffer.showPreview(preview)
+        #expect(buffer.volatile == preview)
+
+        buffer.setVolatile("I cast fireball at the")
+        buffer.showPreview(preview)
+        #expect(buffer.volatile?.highlights == [])
     }
 }

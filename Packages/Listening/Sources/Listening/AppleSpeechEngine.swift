@@ -44,7 +44,8 @@ public actor AppleSpeechEngine: TranscriptionEngine {
             let supportedLocale = await SpeechTranscriber.supportedLocale(equivalentTo: requestedLocale)
             try ensureCurrent(id)
             guard let supported = supportedLocale else { throw ListeningFailure.unsupportedLocale }
-            let transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
+            // `fastResults` finalizes sooner without costing accuracy.
+            let transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
             module = transcriber
             locale = supported
             resultsTask = Self.forward(transcriber.results, to: eventContinuation) { (String($0.text.characters), $0.isFinal) }

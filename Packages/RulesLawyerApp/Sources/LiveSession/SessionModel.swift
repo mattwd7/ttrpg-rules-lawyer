@@ -34,6 +34,9 @@ public final class SessionModel {
     }
     private var preferences: TermPreferences
     @ObservationIgnored private var detector: DetectionEngine
+    @ObservationIgnored private var settling = SettledText()
+    /// Detections applied from in-progress text that finalized text hasn't confirmed yet, with when they were applied.
+    @ObservationIgnored private var unconfirmed: [(detection: Detection, at: Date)] = []
     @ObservationIgnored private let store: any TermPreferencesStore
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private let chime: @MainActor () -> Void
@@ -59,33 +62,86 @@ public final class SessionModel {
         listening.onEvent = { [weak self] event in self?.handle(event) }
         listening.onStatusChange = { [weak self] status in
             // In-progress text from a session that ended (pause, interruption, restart) must not reappear later.
-            if status != .listening { self?.transcript.setVolatile(nil) }
+            if status != .listening { self?.clearInProgress() }
         }
     }
+
+    /// How long an early detection waits to be confirmed by finalized text. Longer than Dictation's 60-second limit.
+    static let unconfirmedLifetime: TimeInterval = 90
 
     public func handle(_ event: TranscriptEvent) {
         switch event {
         case .volatile(let text):
             transcript.setVolatile(text)
+            if transcript.volatile == nil {
+                settling.clear()
+            } else {
+                settling.update(text, at: now())
+            }
+            previewInProgress()
         case .finalized(let text):
             let at = now()
             let segment = detector.process(text, at: at)
+            dropExpired(at: at)
+            var newDetections: [Detection] = []
             for detection in segment.detections {
-                feed.apply(detection, at: at)
+                if let index = unconfirmed.firstIndex(where: { $0.detection == detection }) {
+                    unconfirmed.remove(at: index)
+                } else {
+                    newDetections.append(detection)
+                }
             }
+            apply(newDetections, at: at)
             transcript.append(segment, at: at)
-            if settings.chimeEnabled, segment.detections.contains(where: { if case .asked = $0 { true } else { false } }) {
-                chime()
-            }
+            settling.clear()
         }
     }
 
-    /// Call about once a second: resumes a held feed after the idle period, drops old transcript lines,
-    /// and hides the mute message after five seconds.
+    /// Applies what has already settled in the in-progress text, so terms appear without waiting for the
+    /// transcriber to finalize. Each detection is applied once: finalized text that confirms it is skipped.
+    private func previewInProgress() {
+        guard let text = transcript.volatile?.text else { return }
+        let at = now()
+        let preview = detector.preview(text, settledTokens: settling.settledCount(at: at))
+        transcript.showPreview(preview)
+        dropExpired(at: at)
+        var waiting = unconfirmed.map(\.detection)
+        var newDetections: [Detection] = []
+        for detection in preview.detections {
+            if let index = waiting.firstIndex(of: detection) {
+                waiting.remove(at: index)
+            } else {
+                newDetections.append(detection)
+                unconfirmed.append((detection, at))
+            }
+        }
+        apply(newDetections, at: at)
+    }
+
+    private func apply(_ detections: [Detection], at: Date) {
+        for detection in detections {
+            feed.apply(detection, at: at)
+        }
+        if settings.chimeEnabled, detections.contains(where: { if case .asked = $0 { true } else { false } }) {
+            chime()
+        }
+    }
+
+    private func dropExpired(at now: Date) {
+        unconfirmed.removeAll { now.timeIntervalSince($0.at) > Self.unconfirmedLifetime }
+    }
+
+    private func clearInProgress() {
+        transcript.setVolatile(nil)
+        settling.clear()
+    }
+
+    /// Call about once a second: resumes a held feed after the idle period, matches in-progress text that has
+    /// settled since the last update, and hides the mute message after five seconds.
     public func tick() {
         let at = now()
         feed.tick(now: at)
-        transcript.prune(now: at)
+        previewInProgress()
         if let muteToast, at.timeIntervalSince(muteToast.shownAt) >= MuteToast.duration {
             self.muteToast = nil
         }
@@ -97,7 +153,7 @@ public final class SessionModel {
             listening.start()
         case .pause:
             await listening.pause()
-            transcript.setVolatile(nil)
+            clearInProgress()
         }
     }
 
@@ -234,7 +290,7 @@ public final class SessionModel {
         device = conditions
         if conditions.requiresPause, listening.isActive {
             await listening.pause()
-            transcript.setVolatile(nil)
+            clearInProgress()
         }
     }
 

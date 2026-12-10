@@ -1,20 +1,21 @@
 import SwiftUI
 
-/// Wraps its subviews into rows like text and pins the last row to the bottom.
-/// It is always `maxLines` rows tall; earlier rows sit above the top edge, where the strip clips them.
-struct BottomAnchoredFlow: Layout {
-    var maxLines: Int
+/// Wraps its subviews into rows like text, top to bottom, each row `lineHeight` tall.
+/// The strip puts it in a scroll view, so every kept line can be scrolled back to.
+struct TranscriptFlow: Layout {
     var lineHeight: CGFloat
     var spacing: CGFloat = 5
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        CGSize(width: proposal.width ?? 600, height: CGFloat(maxLines) * lineHeight)
+        let width = proposal.width ?? 600
+        let rows = Self.rows(for: subviews.map { $0.sizeThatFits(.unspecified).width }, width: width, spacing: spacing)
+        return CGSize(width: width, height: CGFloat(rows.count) * lineHeight)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let rows = Self.rows(for: subviews.map { $0.sizeThatFits(.unspecified).width }, width: bounds.width, spacing: spacing)
-        for (rowFromBottom, row) in rows.reversed().enumerated() {
-            let y = bounds.maxY - CGFloat(rowFromBottom + 1) * lineHeight
+        for (rowIndex, row) in rows.enumerated() {
+            let y = bounds.minY + CGFloat(rowIndex) * lineHeight
             var x = bounds.minX
             for index in row {
                 let width = min(subviews[index].sizeThatFits(.unspecified).width, bounds.width)

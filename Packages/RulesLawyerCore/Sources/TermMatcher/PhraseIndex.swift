@@ -21,6 +21,8 @@ public struct PhraseIndex: Sendable {
     private let keysByPhrase: [String: Set<TermKey>]
     private let fuzzyPhrases: [IndexedPhrase]
     private let longestPhrase: Int
+    /// Every proper start of an exact phrase: "shield" and "shield of" for "shield of faith".
+    private let phraseStarts: Set<String>
 
     private struct IndexedPhrase: Sendable {
         let tokens: [String]
@@ -40,6 +42,23 @@ public struct PhraseIndex: Sendable {
         self.keysByPhrase = byPhrase
         self.fuzzyPhrases = fuzzyByPhrase.keys.sorted().map { IndexedPhrase(tokens: $0.split(separator: " ").map(String.init), keys: fuzzyByPhrase[$0] ?? []) }
         self.longestPhrase = byPhrase.keys.map { $0.split(separator: " ").count }.max() ?? 0
+        var starts: Set<String> = []
+        for phrase in byPhrase.keys {
+            let words = phrase.split(separator: " ")
+            for length in 1..<max(words.count, 1) {
+                starts.insert(words[..<length].joined(separator: " "))
+            }
+        }
+        self.phraseStarts = starts
+    }
+
+    /// Whether more words could still turn a match into a longer phrase: some phrase starts with the tokens
+    /// from `range`, or from a little before it, through the end of `tokens`. "shield" at the end of the
+    /// tokens could become "shield of faith".
+    public func couldExtend(_ range: Range<Int>, in tokens: [String]) -> Bool {
+        let earliest = max(0, tokens.count - longestPhrase + 1)
+        guard earliest <= range.lowerBound, range.lowerBound < tokens.count else { return false }
+        return (earliest...range.lowerBound).contains { phraseStarts.contains(tokens[$0...].joined(separator: " ")) }
     }
 
     public func matches(in tokens: [String], fuzzy scope: FuzzyScope) -> [PhraseMatch] {

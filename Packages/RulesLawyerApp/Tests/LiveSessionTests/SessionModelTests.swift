@@ -124,7 +124,7 @@ func eventually(_ condition: () -> Bool) async {
         #expect(session.feed.selection == .terms([Fixtures.fireball]))
     }
 
-    @Test func tickResumesTheFeedAndPrunesTheStrip() {
+    @Test func tickResumesTheFeedAndKeepsTheStripThroughSilence() {
         let session = makeSession()
         session.handle(.finalized("Fireball"))
         session.touch()
@@ -133,11 +133,10 @@ func eventually(_ condition: () -> Bool) async {
         clock.advance(20)
         session.tick()
         #expect(session.feed.isFrozen == false)
-        #expect(session.transcript.lines.count == 1)
 
-        clock.advance(41)
+        clock.advance(600)
         session.tick()
-        #expect(session.transcript.lines.isEmpty)
+        #expect(session.transcript.lines.map(\.segment.text) == ["Fireball"])
     }
 
     @Test func heldFeedQueuesNewTermsButTheStripKeepsMoving() {

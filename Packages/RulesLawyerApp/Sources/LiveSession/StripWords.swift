@@ -37,11 +37,15 @@ public struct StripWord: Equatable, Identifiable, Sendable {
     }
 
     public var text: String { runs.map(\.text).joined() }
+
+    /// True for a word of the in-progress line.
+    public var isInProgress: Bool { id.hasPrefix("volatile/") }
 }
 
 public enum StripWords {
-    /// Finalized lines in order, then the volatile line, as a flat list of words for the strip to wrap.
-    public static func build(lines: [TranscriptBuffer.Line], volatile: String?) -> [StripWord] {
+    /// Finalized lines in order, then the in-progress line, as a flat list of words for the strip to wrap.
+    /// In-progress words are dimmed, except where they have already matched.
+    public static func build(lines: [TranscriptBuffer.Line], volatile: ProcessedSegment?) -> [StripWord] {
         var words: [StripWord] = []
         var previousAt: Date?
         var sameTimeCount = 0
@@ -54,8 +58,9 @@ public enum StripWords {
             }
         }
         if let volatile {
-            for (index, word) in volatile.split(whereSeparator: \.isWhitespace).enumerated() {
-                words.append(StripWord(id: "volatile/\(index)", runs: [StripRun(String(word), .volatile)]))
+            for (index, runs) in wordRuns(in: volatile).enumerated() {
+                let dimmed = runs.map { $0.style == .plain ? StripRun($0.text, .volatile) : $0 }
+                words.append(StripWord(id: "volatile/\(index)", runs: dimmed))
             }
         }
         return words

@@ -45,15 +45,30 @@ import Testing
         #expect(words.allSatisfy { $0.runs.count == 1 && $0.runs[0].style == .plain })
     }
 
+    func inProgress(_ text: String, settled: Int = 0) -> ProcessedSegment {
+        DetectionEngine(index: Fixtures.library.index).preview(text, settledTokens: settled)
+    }
+
     @Test func volatileTextComesLastAndIsDimmed() {
-        let words = StripWords.build(lines: [line("Fireball!")], volatile: "and then  the")
+        let words = StripWords.build(lines: [line("Fireball!")], volatile: inProgress("and then  the"))
         #expect(words.map(\.text) == ["Fireball!", "and", "then", "the"])
         #expect(words.dropFirst().allSatisfy { $0.runs == [StripRun($0.text, .volatile)] })
         #expect(words.dropFirst().map(\.id) == ["volatile/0", "volatile/1", "volatile/2"])
+        #expect(words.map(\.isInProgress) == [false, true, true, true])
+    }
+
+    @Test func matchedInProgressWordsAreHighlighted() {
+        let words = StripWords.build(lines: [], volatile: inProgress("I cast fireball, and", settled: 4))
+        #expect(words.map(\.runs) == [
+            [StripRun("I", .volatile)],
+            [StripRun("cast", .volatile)],
+            [StripRun("fireball", .card(.spell), keys: [Fixtures.fireball]), StripRun(",", .volatile)],
+            [StripRun("and", .volatile)],
+        ])
     }
 
     @Test func idsAreUniqueEvenForLinesWithTheSameTime() {
-        let words = StripWords.build(lines: [line("one two"), line("one two"), line("three", at: Fixtures.start + 1)], volatile: "four")
+        let words = StripWords.build(lines: [line("one two"), line("one two"), line("three", at: Fixtures.start + 1)], volatile: inProgress("four"))
         #expect(Set(words.map(\.id)).count == words.count)
     }
 }

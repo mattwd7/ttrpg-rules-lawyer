@@ -3,32 +3,27 @@ import RulesContent
 import SwiftUI
 
 /// The live transcript along the bottom of the main screen. It never freezes, even when the feed is held.
+/// It follows the newest text until the user scrolls back, and returns when they jump back or the feed resumes.
 struct TranscriptStripView: View {
     let session: SessionModel
     @AppStorage(SettingsKey.transcriptCollapsed) private var collapsed = false
     @ScaledMetric(relativeTo: .body) private var lineHeight: CGFloat = 24
+    @State private var position = ScrollPosition(edge: .bottom)
+    @State private var following = true
+    @State private var atBottom = true
 
     var body: some View {
         VStack(spacing: 4) {
             handle
             HStack(alignment: .bottom, spacing: 12) {
-                BottomAnchoredFlow(maxLines: collapsed ? 1 : 3, lineHeight: lineHeight) {
-                    let words = session.stripWords
-                    let caretID = words.last?.runs.first?.style == .volatile ? words.last?.id : nil
-                    ForEach(words) { word in
-                        StripWordView(word: word, showsCaret: word.id == caretID) { session.selectHighlight($0) }
-                    }
-                    if let message = session.statusMessage {
-                        Text(message)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("transcriptStatus")
-                    }
+                transcript
+                if !following {
+                    Button("Jump to latest", systemImage: "arrow.down.to.line") { jumpToLatest() }
+                        .font(.caption)
+                        .buttonStyle(.bordered)
+                        .tint(Theme.gold)
+                        .accessibilityIdentifier("jumpToLatestButton")
                 }
-                .clipped()
-                .mask(fade)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("transcriptStrip")
-
                 Text(session.engineKind.displayName)
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
@@ -42,6 +37,61 @@ struct TranscriptStripView: View {
         .overlay(alignment: .top) {
             Rectangle().fill(.white.opacity(0.18)).frame(height: 1)
         }
+        .onChange(of: session.feed.isFrozen) { _, frozen in
+            if !frozen { jumpToLatest() }
+        }
+    }
+
+    private var transcript: some View {
+        let words = session.stripWords
+        let caretID = words.last?.isInProgress == true ? words.last?.id : nil
+        return ScrollView(.vertical) {
+            TranscriptFlow(lineHeight: lineHeight) {
+                ForEach(words) { word in
+                    StripWordView(word: word, showsCaret: word.id == caretID) { session.selectHighlight($0) }
+                }
+                if let message = session.statusMessage {
+                    Text(message)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("transcriptStatus")
+                }
+            }
+        }
+        .frame(height: CGFloat(collapsed ? 1 : 3) * lineHeight)
+        .scrollPosition($position)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(.bottom, for: .alignment)
+        .scrollIndicators(.hidden)
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.visibleRect.maxY >= geometry.contentSize.height - 2
+        } action: { _, isAtBottom in
+            atBottom = isAtBottom
+        }
+        .onScrollPhaseChange { _, phase in
+            switch phase {
+            case .interacting:
+                following = false
+                session.touch()
+            case .idle:
+                following = atBottom
+            default:
+                break
+            }
+        }
+        .onChange(of: words.last?.id) {
+            if following { position.scrollTo(edge: .bottom) }
+        }
+        .onChange(of: collapsed) {
+            if following { position.scrollTo(edge: .bottom) }
+        }
+        .mask(fade)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("transcriptStrip")
+    }
+
+    private func jumpToLatest() {
+        following = true
+        position.scrollTo(edge: .bottom)
     }
 
     private var handle: some View {
