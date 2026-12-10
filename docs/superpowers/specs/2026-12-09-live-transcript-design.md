@@ -21,7 +21,7 @@ Phase 0 measured 76% card recall at baseline (80% only with aliases chosen in-sa
 
 ## Privacy (unchanged)
 
-- The app never saves audio or transcripts. The strip reads the existing rolling 60-second in-memory buffer and nothing else. There is no recording or export mode.
+- The app never saves audio or transcripts. The strip reads the in-memory transcript buffer (about the last 3 minutes of speech; see [listening responsiveness](2026-12-10-listening-responsiveness-design.md)) and nothing else. There is no recording or export mode.
 - Corrections store only the chosen phrase and the term it maps to, never the surrounding transcript.
 
 ## Live transcript strip (game-day build)
@@ -31,12 +31,12 @@ Phase 0 measured 76% card recall at baseline (80% only with aliases chosen in-sa
 - A full-width strip along the bottom of the main screen, below the list and the reader (option A from the mockups).
 - **Expanded (default):** three lines. **Collapsed:** one line, using a drag handle on the strip's top edge. The app remembers the state.
 - Settings → Listening → **Show live transcript** (on by default) hides the strip completely, for tables that find seeing their words uncomfortable. When it's hidden, the reader takes the space back.
-- The newest text is always on the last line. Older finalized lines scroll up and fade. Only what fits is drawn, but the buffer keeps 60 seconds so a collapsed or expanded strip never loses context.
+- The newest text is always on the last line. Older finalized lines scroll up and fade. The strip scrolls back through the whole buffer; see [listening responsiveness](2026-12-10-listening-responsiveness-design.md).
 
 ### Content
 
 - **Finalized text** comes from the same finalized segments the matcher uses, in transcription order.
-- **In-progress text** (the transcriber's volatile results) appears as the last line, dimmed and italic, with a caret. **It is for display only.** Matching still runs only on finalized text, as the main spec requires. A volatile line is replaced as it updates and removed once its finalized text arrives.
+- **In-progress text** (the transcriber's volatile results) appears as the last line, dimmed and italic, with a caret. Its settled words are matched early; see [listening responsiveness](2026-12-10-listening-responsiveness-design.md). A volatile line is replaced as it updates and removed once its finalized text arrives.
 
 ### Highlights
 
@@ -124,7 +124,7 @@ A **correction** maps a phrase the transcriber produces to an existing term, for
 |---|---|
 | `RulesContent` | `Normalizer.tokenize(_:) -> [Token]`, where `Token` holds the normalized text plus its `Range<String.Index>` in the original string. `tokens(_:)` stays, built on `tokenize`. |
 | `TermMatcher` | `DetectionEngine.process` returns `ProcessedSegment { text, detections, highlights }`. A `Highlight` is a range in `text` plus a kind (`card`, `chip`, `wake`, `asked`) and the item's keys. `MatchableTerm` gains exact-only phrases, used only by corrections. |
-| `Feed` | A new pure `TranscriptBuffer`: finalized `ProcessedSegment`s with timestamps, plus at most one volatile line. Its operations are `append(_:at:)`, `setVolatile(_:)`, and `prune(now:)`, with a 60-second window. |
+| `Feed` | A new pure `TranscriptBuffer`: finalized `ProcessedSegment`s with timestamps, plus at most one volatile line. Its operations are `append(_:at:)`, `setVolatile(_:)`, and `prune(now:)`, with a 60-second window. (Now 3 minutes from the newest line, without `prune`; see [listening responsiveness](2026-12-10-listening-responsiveness-design.md).) |
 | `Listening` | `TranscriptionEngine` emits both volatile and finalized text, and exposes `engineName`, the locale, and the input route for the label and popover. |
 | `PackStore` | Persists corrections and merges them into the index build (corrections step). |
 | App | `TranscriptStripView`, the engine label, the indicator popover, and the Settings toggle. Long-press selection and the term picker come in the corrections step. |
@@ -163,6 +163,8 @@ This replaces the main spec's delivery phases:
 2. `Listening`, wiring into `Feed`, the live transcript strip, and the engine label
 3. Main screen: list, reader, freeze and resume, pin and mute. The bundled SRD pack loads straight from the app bundle through `PackValidator` until step 4.
 4. `PackStore`: pack import, enable and disable, and search
+
+   4b. [Listening responsiveness](2026-12-10-listening-responsiveness-design.md): early detection on settled in-progress text, and the rolling, scrollable strip
 
 **Game-day line: steps 1–4 are the must-haves. Whatever is finished on game day goes to the table.**
 

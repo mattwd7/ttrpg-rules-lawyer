@@ -30,7 +30,7 @@ Rules lookups during play (phone, browser, Google) interrupt the game's flow, es
 | Extensibility | Everything is a content pack: bundled SRD, imported packs, and My Entries |
 | Non-SRD content | Supplied by users through pack import or in-app entries (AI fill optional) |
 | Storage | SQLite via GRDB with FTS5 full-text search |
-| Audio and transcript | The app never saves audio or transcripts; the transcript is kept only as a rolling 60-second in-memory buffer |
+| Audio and transcript | The app never saves audio or transcripts; the transcript is kept only in memory, about the last 3 minutes of speech ([listening responsiveness](2026-12-10-listening-responsiveness-design.md)) |
 
 ## Naming and legal constraints
 
@@ -195,8 +195,8 @@ In v1, `ruleset` is either `5e-2014` or `any`; later versions add values such as
   - The fallback is `DictationTranscriber` when `SpeechTranscriber` isn't available on the device.
   - A Whisper-based implementation is the contingency if phase 0 fails (see Testing).
 - On first run, the speech model downloads through `AssetInventory`. After that, transcription works fully offline.
-- v1 matches against **finalized** transcript segments only, not volatile partial results. The expected delay is about 1 to 3 seconds; phase 0 measures it. Volatile results are shown in the live transcript strip for display only.
-- Only a rolling buffer of about the last 60 seconds of finalized text is kept in memory. No audio or transcript is ever written to disk, and there is no recording mode, not even for testing. Evaluation recordings are made outside the app (see Phase 0).
+- v1 matches against **finalized** transcript segments, and also against in-progress text once its words have settled for 1 second. Apple Dictation can go 60 seconds without finalizing during nonstop talk; see [listening responsiveness](2026-12-10-listening-responsiveness-design.md).
+- Only about the last 3 minutes of finalized text is kept in memory, counted from the newest line. No audio or transcript is ever written to disk, and there is no recording mode, not even for testing. Evaluation recordings are made outside the app (see Phase 0).
 
 ### Session lifecycle
 
