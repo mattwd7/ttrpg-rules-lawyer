@@ -3,7 +3,7 @@
 **Date:** 2026-12-11
 **Status:** Approved in brainstorming, pending written-spec review
 **Refines:** build order step 7 of [adding terms](2026-12-10-adding-terms-design.md#build-order). That spec still describes the behavior. This one records the decisions brainstorming added, splits step 7 into three plans, and fixes the interfaces the plans share. Where they disagree, this document wins.
-**Depends on:** step 5, [corrections](../plans/2026-12-10-corrections.md), and its [follow-ups](../plans/2026-12-11-corrections-follow-ups.md), merged to `main`. Step 7 builds on the strip selection, the `correction` table, `PackManager.change`, `ContentLibrary(corrections:)`, and `TranscriptBuffer.rehighlight`. None of the three plans is written until `feat/corrections` is merged.
+**Depends on:** step 5, [corrections](../plans/2026-12-10-corrections.md), and its [follow-ups](../plans/2026-12-11-corrections-follow-ups.md), merged to `main` in `75e4879`. Step 7 builds on the strip selection, the `correction` table, `PackManager.change`, `ContentLibrary(corrections:)`, and `TranscriptBuffer.rehighlight`.
 
 ## Summary
 
@@ -21,7 +21,7 @@ Fill with Claude stays in step 8. The form leaves room for its button but doesn'
 
 | Question | Decision |
 |---|---|
-| Base branch | The spec is written on `main` now. The plans are written and verified after `feat/corrections` merges to `main`. |
+| Base branch | Everything is based on `main`, after corrections merged. The plans are written and verified against it. |
 | How to split step 7 | Three plans: 7a, 7b, and 7c, as above. |
 | Where a newly imported pack goes | Directly below My Entries, above every other pack. Your versions keep winning, and imports still win over the SRD. |
 | **Edit** on an entry you've already customized | Opens your existing version. There's never more than one of yours per term. |
@@ -188,19 +188,11 @@ Each plan ends with a check on the iPad that only the owner can do, like the cor
 
 ## Plan order and verification
 
-1. `feat/corrections` merges to `main`.
-2. **7a** is written by applying every block to a fresh copy of `main`, building it, and running the tests, task by task. This is how the earlier plans were verified.
-3. **7b** is verified the same way, on top of the verified 7a. **7c** is verified on top of 7b.
-4. The plans are executed in order, each on its own branch off `main`, and each merges before the next starts.
+1. **7a** is written by applying every block to a fresh copy of `main`, building it, and running the tests, task by task. This is how the earlier plans were verified.
+2. **7b** is verified the same way, on top of the verified 7a. **7c** is verified on top of 7b.
+3. The plans are executed in order, and each merges to `main` before the next starts.
 
-## Spec updates to make after the merge
-
-These wait until `feat/corrections` has merged, because that branch also edits these files:
-
-- [Adding terms](2026-12-10-adding-terms-design.md):
-  - Link the build order's step 7 to this document.
-  - Update [storage](2026-12-10-adding-terms-design.md#storage) with the import priority, and with saving through `PackWriter`.
-- [Rules Lawyer v1](2026-12-08-rules-lawyer-v1-design.md): replace the 2026-12-11 note on `displaySize` with the decision above.
+The [adding terms](2026-12-10-adding-terms-design.md) and [Rules Lawyer v1](2026-12-08-rules-lawyer-v1-design.md) specs link here where this document changes them: the import priority, saving through the pack writer, and the display-size word list.
 
 ## Out of scope
 
@@ -218,4 +210,3 @@ Out of scope for step 7, in addition to what [adding terms](2026-12-10-adding-te
 | A toggle and a tap-to-open target on the same Content packs row both work reliably | About 70% | Prototype first in 7b. If it fights, the row opens the list and the toggle moves to the top of the pack's entry list. |
 | Holding the feed for as long as the form is open, without breaking the idle-resume rule | About 85% | An explicit hold on `SessionModel`, released when the sheet closes. Covered by a `LiveSession` test in 7a. |
 | Presenting the form and toasts from inside the Settings sheet | About 80% | Checked in the simulator while verifying 7a |
-| The other session's in-progress changes to `TranscriptStripView` and `SessionModel` change the interfaces assumed here | Unknown until the merge | The plans are written against merged `main`, so this document is checked against it first |

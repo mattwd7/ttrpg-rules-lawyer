@@ -226,8 +226,9 @@ A future paid tier may include a monthly number of AI lookups instead of a user 
 Each build step adds its own migration to `PackDatabase`: `v3-corrections` (step 5) creates the `correction` table, and My Entries (step 7) adds `pack.isEditable`.
 
 - **`pack.isEditable`** (boolean, default false). My Entries is the only row where it's true.
-  - Every change to My Entries builds the whole `Pack` in memory, validates it with `PackValidator`, and reinstalls it through the existing storage path.
+  - Every change to My Entries builds the whole `Pack` in memory, encodes it with the pack writer, validates the result with `PackValidator`, and reinstalls it through the existing storage path.
   - Imports whose `id` matches the editable pack are rejected.
+  - A newly imported pack goes directly below My Entries, so user versions keep winning. (Updated 2026-12-11; see [My Entries](2026-12-11-my-entries-design.md#storage).)
 - **`correction` table:** `phrase` (normalized), `category`, `normalizedName`, and `createdAt` (seconds since the reference date, so dates round-trip exactly). The primary key is (`phrase`, `category`, `normalizedName`).
 
 ## Matching changes
@@ -294,7 +295,7 @@ Each build step adds its own migration to `PackDatabase`: `v3-corrections` (step
 This replaces steps 5, 7, and 8 of the build order in the live transcript spec. Step 6 (Settings and the muted-terms manager) is unchanged and independent.
 
 5. **Corrections:** strip selection with **Treat as…**, the term picker, exact-only matching, the correction table, and Settings → Corrections.
-7. **My Entries:**
+7. **My Entries,** refined and split into plans 7a, 7b, and 7c by [My Entries](2026-12-11-my-entries-design.md):
    - The storage migration and the entry form.
    - **New term…** and the other entry points.
    - Pack browsing and overrides.
