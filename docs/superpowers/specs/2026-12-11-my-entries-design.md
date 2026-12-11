@@ -41,12 +41,12 @@ Fill with Claude stays in step 8. The form leaves room for its button but doesn'
 
 - **Migration `v4-my-entries`** adds `pack.isEditable` (boolean, default false). My Entries is the only row where it's true.
 - **Creating My Entries:**
-  - At launch, if no editable pack exists, one is created.
+  - At launch, if no editable pack exists, one is created (`createMyEntriesIfNeeded()`, called after the built-in pack is installed; the migration only adds the column).
   - Its id is `local.my-entries.<uuid>`, generated once per device. Its name is "My Entries", its ruleset is `5e-2014`, and its version is 1. It starts with no entries.
   - Its priority is above every other pack.
 - **Priority for imports:** a newly imported pack goes directly below the editable pack. The built-in pack still goes to the bottom on first install. Reordering is unchanged.
 - **Guards:**
-  - My Entries can't be deleted. It's treated like the built-in pack.
+  - My Entries can't be deleted. It's treated like the built-in pack: Content packs offers no swipe-to-delete, and `PackStoreError.myEntries(id:)` guards storage. Saving before it exists throws `PackStoreError.noMyEntries`.
   - Importing a file whose `id` matches the editable pack is rejected: "This file is an export of your own My Entries."
 - **Saving My Entries:** `PackDatabase.saveMyEntries(_ entries: [Entry])` does all of the following in one write transaction:
   1. Increments the version.
@@ -61,7 +61,7 @@ Fill with Claude stays in step 8. The form leaves room for its button but doesn'
 
 - **`PackWriter.encode(_ pack: Pack) -> Data`** (in `RulesContent`) writes the published format: `format`, `schemaVersion`, and the pack and entry fields. The JSON is pretty-printed with sorted keys, and absent optional fields are left out.
 - **`EntryID.make(from name: String, existing: Set<String>) -> String`** (in `RulesContent`) turns a name into a lowercase, hyphenated id: "Toll the Dead" becomes `toll-the-dead`. If that's taken, it becomes `toll-the-dead-2`, then `-3`, and so on. An id is generated once, when the entry is first saved, and never changes, even on rename.
-- **Display size:** `ContentLibrary` passes `EverydayWords.english` to `DisplaySizeResolver`. The SRD sets a size on every entry, so only user content is affected.
+- **Display size:** `ContentLibrary` passes `EverydayWords.english.words` to `DisplaySizeResolver`. The SRD sets a size on every entry, so only user content is affected.
 
 ## 7a. My Entries and the form
 
@@ -71,10 +71,10 @@ The form's rules live in a model that's tested without UI.
 
 - **`EntryDraft`** is a value type:
   - The fields are the name, an optional category, the body, the subtitle, the aliases, the display size (Automatic, Card, or Chip), and the fact rows.
-  - `origin` records where the form came from: `.strip(selection)`, `.search(text)`, `.notFound(query)`, `.treatAsEmpty(selection)`, `.settings`, or `.editing(entryID)`. 7b adds `.overriding(packID, entry)`.
-- **`EntryEditor`** is `@Observable`. It owns the draft and a snapshot of where it started, and answers:
-  - **`canSave`:** name, category, and text are all filled in.
-  - **`duplicateInMyEntries`:** My Entries already has this term key, and it isn't the entry being edited. This blocks saving. The form shows "You already have Toll the Dead (spell)" with an **Edit that one** button.
+  - The aliases are typed one per line.
+- **`EntryEditor`** is `@Observable`. It owns the draft, a snapshot of where it started, and the `origin`: where the form came from. That's `.strip(selection)` (also used by **Treat as…** with no results), `.search(text)`, `.notFound(query)`, `.settings`, or `.editing(entry)`. 7b adds `.overriding(packID, entry)`. It answers:
+  - **`canSave`:** name, category, and text are all filled in, and there's no duplicate.
+  - **`duplicate`:** My Entries already has this term key, and it isn't the entry being edited. This blocks saving. The form shows "You already have Toll the Dead (spell)" with an **Edit that one** button.
   - **`otherPackNote`:** another enabled pack has this term key. It's shown as a note and doesn't block saving: "SRD 5.1 already has Grappled (condition). Yours will show first, and the SRD version stays in the switcher."
   - **`correctionOffer`:** only when the form came from the strip and the name already matches an existing term. "'grappled' already matches Grappled (condition). Did you mean to add a correction?" Its button switches to **Treat as…** for that term.
   - **`heardText`:** whether the checkbox shows, whether it's checked, and its common-word warning.
@@ -90,24 +90,25 @@ The form's rules live in a model that's tested without UI.
   1. Saves the entry into My Entries. A new entry gets its id from `EntryID.make`; an edited one keeps its id.
   2. Stores the heard-text correction, if checked.
   3. If the name or category changed, moves the old term key's corrections, mute, and pins to the new key. This is skipped when another enabled pack still has the old term.
-  4. Reloads the session's in-memory preferences, so moved mutes and pins take effect.
+  4. After a move, reloads the session's in-memory preferences (`SessionModel.reloadPreferences()`), so moved mutes and pins take effect.
   5. Rebuilds the library. The strip's lines get their highlights recomputed, as they do for corrections.
 - **`PackManager.deleteEntry(id:)`** removes the entry. Its corrections are kept, and they show as inactive. Mutes and pins are left alone, because they're keyed by term.
-- **`PackManager.restoreEntry(_ entry: Entry)`** is the Undo for a delete. It puts the entry back with its original id.
+- **`PackManager.undoDelete()`** is the Undo for a delete. It puts the entry the toast holds back with its original id, unless an entry with that id or term was added since. The toast says "Deleted Toll the Dead from My Entries."
 
 ### After saving
 
 - The term opens in the reader:
   - **From the strip:** the term is revealed in the feed as heard, the way a saved correction is, and the selection ends. The selected words take its highlight if they match.
   - **From anywhere else:** the term is opened the way a search result is.
-- A toast confirms: "Added Toll the Dead to My Entries", or "Saved Toll the Dead" after an edit.
-- If My Entries is turned off, the reader doesn't open, and the toast adds "My Entries is turned off, so it won't be detected."
+- A toast confirms: "Added Toll the Dead to My Entries.", or "Saved Toll the Dead." after an edit.
+- If My Entries is turned off, the reader doesn't open, the strip selection ends, and the toast adds "My Entries is turned off, so it won't be detected."
 
 ### The form (`AppUI`)
 
 - A sheet with **Name**, **Category**, and **Text**. Everything else (subtitle, aliases, source, display size, and facts) sits under a collapsed **More details**.
+- **Category** opens a list, and picking one goes back to the form. (A menu picker in the sheet didn't take a tapped option in the simulator's UI tests, and the system's navigation-link picker doesn't go back after a pick.) **Display size** is a segmented control.
 - The duplicate message, the other-pack note, the correction offer, and the heard-text checkbox show inline above **Save**.
-- While the sheet is open, listening continues and the feed stays held. The idle timer doesn't resume it until the sheet closes.
+- While the sheet is open, listening continues and the feed stays held (`SessionModel.holdsFeed`). The idle timer doesn't resume it until the sheet closes.
 
 ### Entry points
 
@@ -119,7 +120,7 @@ The form's rules live in a model that's tested without UI.
 | The "Couldn't find" card, in the feed and the reader | An **Add** button | The query with the category word removed | From the category word, if one was said |
 | Settings → Content → **My Entries** | A new row. Its list has **Add term**; tapping an entry edits it; swiping deletes it, with an Undo toast. | Empty, or the entry being edited | None, or the entry's |
 
-- **The "Couldn't find" prefill** re-parses the stored query with `CommandParser.parseRequest`, which already strips the category word and reports the category. `TermMatcher` and `Feed` don't change.
+- **The "Couldn't find" prefill** re-parses the stored query with `CommandParser.parseRequest`, which already strips the category word and reports the category. The name is its lowercase tokens ("toll the dead"). `TermMatcher` and `Feed` don't change.
 - **The correction offer** in the form closes the form and opens **Treat as…** directly on the confirm screen for that term, using the strip selection as the phrase.
 - **Toasts:** a small toast that can carry an Undo button. It's shown on the main screen and inside Settings. `MuteToast` stays as it is.
 - 7b turns Settings → My Entries into the entry list for the editable pack (below), and removes the separate row.
@@ -208,5 +209,5 @@ Out of scope for step 7, in addition to what [adding terms](2026-12-10-adding-te
 | Item | Confidence or status | How it gets resolved |
 |---|---|---|
 | A toggle and a tap-to-open target on the same Content packs row both work reliably | About 70% | Prototype first in 7b. If it fights, the row opens the list and the toggle moves to the top of the pack's entry list. |
-| Holding the feed for as long as the form is open, without breaking the idle-resume rule | About 85% | An explicit hold on `SessionModel`, released when the sheet closes. Covered by a `LiveSession` test in 7a. |
-| Presenting the form and toasts from inside the Settings sheet | About 80% | Checked in the simulator while verifying 7a |
+| Holding the feed for as long as the form is open, without breaking the idle-resume rule | Resolved in the [7a plan](../plans/2026-12-11-my-entries.md) | `SessionModel.holdsFeed`, set while the sheet is open. Covered by a `LiveSession` test. |
+| Presenting the form and toasts from inside the Settings sheet | Resolved in the [7a plan](../plans/2026-12-11-my-entries.md) | Works in the simulator, and a UI test adds an entry from Settings → My Entries |
