@@ -170,6 +170,8 @@ In v1, `ruleset` is either `5e-2014` or `any`; later versions add values such as
 
 ### My Entries and AI fill
 
+**Superseded on 2026-12-10** by [adding terms](2026-12-10-adding-terms-design.md). The main changes are Claude only (Haiku), a Fill with Claude button inside the form, adding from the transcript strip, and editing any pack's entries as overrides in My Entries.
+
 - **The quick-add form** has three required fields (name, category, text). Aliases, subtitle, facts, and source are optional.
   - Simple derivative forms ("-s," "-ed," "-ing") are generated automatically for single-word names.
 - **Entry points into the form:**

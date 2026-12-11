@@ -87,6 +87,8 @@ These match the listening indicator's states in the main spec.
 
 A **correction** maps a phrase the transcriber produces to an existing term, for example "gravel" to Grappled (condition).
 
+**Updated 2026-12-10:** the strip selection now also offers **New term…**, and corrections can come from the new-term form. See [adding terms](2026-12-10-adding-terms-design.md#selecting-text-on-the-strip).
+
 ### Creating one from the strip
 
 1. **Long-press** a word in the strip. The strip pauses while a selection is active, and the word is selected with drag handles.
@@ -171,7 +173,9 @@ This replaces the main spec's delivery phases:
 5. Corrections, including the Settings → Corrections list
 6. Settings and the muted-terms manager
 7. My Entries and export
-8. Fill with AI
+8. Fill with AI (Claude only)
+
+Steps 5, 7, and 8 are detailed in [adding terms](2026-12-10-adding-terms-design.md#build-order).
 9. Polish and accessibility
 
 **Distribution for game day:** a development or TestFlight build signed with the owner's paid Apple Developer account. The target iPad is already on iPadOS 26. On first launch, the engine label confirms which engine started.
