@@ -58,12 +58,14 @@ extension InstalledPack {
     }
 }
 
-/// Imports and manages packs, and keeps the session's content in step with the enabled packs.
+/// Imports and manages packs and corrections, and keeps the session's content in step with them.
 @MainActor
 @Observable
 public final class PackManager {
     /// Installed packs in priority order.
     public private(set) var packs: [InstalledPack] = []
+    /// Saved corrections, by phrase, including inactive ones.
+    public private(set) var corrections: [Correction] = []
     /// The message to show, if any. Set it to nil once the user has seen it.
     public var notice: PackNotice?
     /// Goes up each time the enabled content changes, so search results know to refresh.
@@ -75,6 +77,7 @@ public final class PackManager {
         self.database = database
         self.session = session
         packs = (try? database.installedPacks()) ?? []
+        corrections = (try? database.corrections()) ?? []
     }
 
     // MARK: Importing
@@ -141,6 +144,18 @@ public final class PackManager {
         change { try database.delete(packID: packID) }
     }
 
+    // MARK: Corrections
+
+    /// Saves a correction made in the strip, rebuilds matching, and shows the term in the feed once it's saved.
+    public func addCorrection(_ phrase: String, for term: TermKey, at date: Date = Date()) {
+        guard change({ try database.add(Correction(phrase: phrase, term: term, createdAt: date)) }) else { return }
+        session.showCorrected(term)
+    }
+
+    public func deleteCorrection(_ correction: Correction) {
+        change { try database.delete(correction) }
+    }
+
     // MARK: Searching
 
     /// Terms in the enabled packs matching the query, best first. Muted terms are included.
@@ -160,21 +175,27 @@ public final class PackManager {
         reload()
     }
 
-    private func change(_ operation: () throws -> Void) {
+    @discardableResult
+    private func change(_ operation: () throws -> Void) -> Bool {
+        var succeeded = true
         do {
             try operation()
         } catch PackStoreError.builtInPack {
             notice = .failed("The built-in pack can't be deleted. Turn it off instead.")
+            succeeded = false
         } catch {
             notice = .failed(error.localizedDescription)
+            succeeded = false
         }
         reload()
+        return succeeded
     }
 
     private func reload() {
         do {
             packs = try database.installedPacks()
-            session.replaceLibrary(ContentLibrary(packs: try database.enabledPacks()))
+            corrections = try database.corrections()
+            session.replaceLibrary(ContentLibrary(packs: try database.enabledPacks(), corrections: corrections))
         } catch {
             notice = .failed(error.localizedDescription)
         }

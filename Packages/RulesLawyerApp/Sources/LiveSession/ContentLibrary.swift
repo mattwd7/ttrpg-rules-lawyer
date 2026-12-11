@@ -15,10 +15,13 @@ public struct SourcedEntry: Equatable, Identifiable, Sendable {
 public struct ContentLibrary: Sendable {
     public let packs: [Pack]
     public let index: PhraseIndex
+    /// Every saved correction, including inactive ones whose term isn't in any enabled pack.
+    public let corrections: [Correction]
     private let sourcesByKey: [TermKey: [SourcedEntry]]
 
     /// Packs in priority order: when two packs share a term key, the first one's entry is used.
-    public init(packs: [Pack]) {
+    /// Each correction becomes an exact-only phrase of its term, if an enabled pack has that term.
+    public init(packs: [Pack], corrections: [Correction]) {
         var sources: [TermKey: [SourcedEntry]] = [:]
         for pack in packs {
             for entry in pack.entries where !(sources[entry.termKey]?.contains { $0.packID == pack.id } ?? false) {
@@ -26,14 +29,19 @@ public struct ContentLibrary: Sendable {
             }
         }
         let resolver = DisplaySizeResolver(everydayWords: [])
+        let corrected = Dictionary(grouping: corrections, by: \.term).mapValues { $0.map(\.phrase) }
         self.packs = packs
+        self.corrections = corrections
         self.sourcesByKey = sources
-        self.index = PhraseIndex(terms: sources.values.map { MatchableTerm.from($0[0].entry, displaySize: resolver.resolve($0[0].entry)) })
+        self.index = PhraseIndex(terms: sources.values.map { sources in
+            let entry = sources[0].entry
+            return MatchableTerm.from(entry, displaySize: resolver.resolve(entry)).adding(exactOnly: corrected[entry.termKey] ?? [])
+        })
     }
 
     public static func bundled(at url: URL) throws -> ContentLibrary {
         let pack = try PackValidator.validate(Data(contentsOf: url)).get()
-        return ContentLibrary(packs: [pack])
+        return ContentLibrary(packs: [pack], corrections: [])
     }
 
     /// The highest-priority pack's entry for a term.
@@ -67,5 +75,15 @@ public struct ContentLibrary: Sendable {
     /// A feed item is a card if any of its terms is.
     public func displaySize(for keys: Set<TermKey>) -> DisplaySize {
         keys.contains { displaySize(for: $0) == .card } ? .card : .chip
+    }
+
+    /// A correction matches only while an enabled pack has its term.
+    public func isActive(_ correction: Correction) -> Bool {
+        entry(for: correction.term) != nil
+    }
+
+    /// "Grappled (condition)", or the saved name when no enabled pack has the term.
+    public func label(for key: TermKey) -> String {
+        entry(for: key)?.labelWithCategory ?? "\(key.normalizedName) (\(key.category.displayName.lowercased()))"
     }
 }

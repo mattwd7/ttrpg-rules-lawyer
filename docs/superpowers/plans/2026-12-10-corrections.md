@@ -48,6 +48,8 @@
 
 ## Global Constraints
 
+> **Superseded in part** by the [follow-ups plan](2026-12-11-corrections-follow-ups.md): the everyday-word list uses Zipf 5.0, the short-word rule is gone, and a selection can span lines.
+
 - **Privacy:** a correction stores only its normalized phrase, its term, and when it was made. Never store the surrounding transcript. The selection lives only in memory.
 - **Matching:**
   - Corrections are exact-only phrases of their term. No fuzzy matching and no derivatives: "gravel" must not catch "grovel" or "gravels".
@@ -2841,14 +2843,32 @@ git add App/RulesLawyerUITests
 git commit -m "Add a corrections UI test"
 ```
 
+### Fixed after the final review
+
+The whole-branch review found these after Tasks 1–9 were executed. They're separate commits on `feat/corrections`, so the blocks above don't include them.
+
+- **Handle drags used the wrong coordinate space** (`a3db9b9`):
+  - **The bug:** in `TranscriptStripView`, `.coordinateSpace(.named(flowSpace))` came before `.overlay { selectionHandles }`. The handles weren't inside the named space, so their drag locations fell back to screen coordinates.
+  - **When it showed:** only when the selected line wraps onto two or more rows. The handle then picked a word on the wrong row.
+  - **The fix:** `.coordinateSpace` now comes after the overlay.
+  - **The test:** a new UI test drags the end handle from "vein" onto "on". It passes with or without the fix, because demo lines don't wrap in the simulator, so Task 10 checks a wrapped line by hand.
+- **The UI tests wait for the next demo line** before pausing (`a3db9b9`). Otherwise "vein" could still be in progress, and pausing clears in-progress words.
+- **A failed save no longer shows the term** (`1c47476`, `8483687`). `PackManager.change` returns whether the operation succeeded, and `addCorrection` reveals the term only after a successful save. The test uses a trigger to make the insert fail. It needs GRDB as a test-only dependency of `LiveSessionTests`, with the same pin as `PackStore`.
+- **`ContentLibrary` requires `corrections:`** (`969033c`). Without the default, a new library rebuild can't silently drop corrections. My Entries will add rebuild sites.
+
+**After these fixes:** `RulesLawyerApp` has 108 `LiveSession` and 4 `AppUI` tests, and 12 UI tests pass twice in a row. The other packages are unchanged. The iOS build has only the allowed AppIntents warning.
+
 ### Task 10: Check on the iPad (owner, by hand)
 
 An agent can't do this task. Agents executing this plan stop after Task 9 and report.
+
+> **Superseded in part** by the [follow-ups plan](2026-12-11-corrections-follow-ups.md): "vein on" no longer warns, so the button reads **Save**, and a selection can span lines. Do that plan's Task 3 instead of the "Treat as…" step below.
 
 Build and run the `RulesLawyer` scheme on the iPad from Xcode, open the live transcript to three lines, and start listening.
 
 - [ ] **Selecting:** say "I cast vein on the goblin" and pause. Long-press "vein". It's highlighted, with a handle at each end, the bar shows "“vein”", and the feed is held.
 - [ ] **Extending:** drag the right handle onto "on". The bar shows "“vein on”". Drag it back, then tap "on" instead; same result. The handles can't cross.
+- [ ] **Dragging on a wrapped line:** say a sentence long enough to wrap onto a second row of the strip, or turn the iPad to portrait. Select a word on the second row, then drag the left handle up onto a word on the first row. The selection follows your finger to that word.
 - [ ] **Treat as…:** the suggestions list terms heard recently. Search "bane", pick Bane, read the warning that "vein on" is made of common words, and tap **Save anyway**. Bane opens in the reader, and "vein on" is highlighted in the strip.
 - [ ] **It matches now:** say "I cast vein on the orc." Bane is heard again. Say "Rules lawyer, vein on." Bane appears marked Asked.
 - [ ] **Blocked:** select "Rules lawyer" in a command line and tap **Treat as…**. The picker explains why it can't be saved.

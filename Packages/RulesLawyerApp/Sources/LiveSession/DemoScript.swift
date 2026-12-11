@@ -1,5 +1,6 @@
 /// Table talk for the demo engine (launch argument `-demo`). It exercises every highlight kind:
 /// cards, chips, a fuzzy match ("Eldridge blast"), voice commands, a line with no matches, and a "Couldn't find."
+/// `CorrectionsUITests` relies on the wording of the "vein", "dash", and "concentrating" lines.
 public enum DemoScript {
     public static let lines = [
         "Okay, I'm gonna sprint toward that long sword.",

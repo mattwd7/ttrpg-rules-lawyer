@@ -11,7 +11,7 @@ struct ReaderPresentationTests {
         Entry(id: "grapple", name: "Grapple", category: .action, body: "Grab.", displaySize: .chip),
         Entry(id: "grappled", name: "Grappled", category: .condition, body: "Held.", aliases: ["grapple"], displaySize: .card),
         Entry(id: "light", name: "Light", category: .spell, body: "Glow.", displaySize: .chip),
-    ])])
+    ])], corrections: [])
 
     @Test func cardTermsComeFirstInTheReader() {
         let entries = Self.library.readerEntries(for: [Self.grapple, Self.grappled])

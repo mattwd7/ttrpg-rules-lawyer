@@ -27,6 +27,8 @@ public final class SessionModel {
     public private(set) var transcript = TranscriptBuffer()
     public private(set) var muteToast: MuteToast?
     public private(set) var device = DeviceConditions()
+    /// Words selected in the strip for a correction, if any.
+    public private(set) var stripSelection: StripSelection?
     public let listening: ListeningController
     public private(set) var library: ContentLibrary
     public var settings = ListeningSettings() {
@@ -94,6 +96,9 @@ public final class SessionModel {
             apply(newDetections, at: at)
             transcript.append(segment, at: at)
             settling.clear()
+            if let stripSelection, transcript.line(id: stripSelection.first.lineID) == nil {
+                self.stripSelection = nil
+            }
         }
     }
 
@@ -196,9 +201,12 @@ public final class SessionModel {
 
     /// Switches to new content after packs change. Matching uses the new index, items whose terms are gone
     /// leave the feed, and saved pins reappear, in pin order, once all their terms are available again.
+    /// Lines still in the strip get their highlights recomputed, so newly corrected words light up.
     public func replaceLibrary(_ library: ContentLibrary) {
         self.library = library
         detector.index = library.index
+        let highlighter = DetectionEngine(index: library.index, muted: preferences.muted, commandsEnabled: settings.commandsEnabled)
+        transcript.rehighlight { highlighter.preview($0, settledTokens: .max).highlights }
         for item in feed.pinned {
             feed.unpin(item.id)
         }
@@ -218,6 +226,86 @@ public final class SessionModel {
         for keys in preferences.pinned where keys.allSatisfy({ library.entry(for: $0) != nil }) {
             feed.pin(.terms(keys), displaySize: library.displaySize(for: keys), at: at)
         }
+    }
+
+    // MARK: Corrections
+
+    /// Long-pressing a finalized word in the strip starts a selection there. Like any touch, it holds the feed.
+    /// In-progress words can't be selected.
+    public func beginSelection(at word: StripWord) {
+        guard let source = word.source else { return }
+        stripSelection = StripSelection(word: source)
+        touch()
+    }
+
+    /// Tapping a word while selecting. A finalized word, on any line, extends the selection; an in-progress
+    /// word cancels it.
+    public func tapWhileSelecting(_ word: StripWord) {
+        guard var selection = stripSelection, let source = word.source else {
+            cancelSelection()
+            return
+        }
+        selection.extend(to: source)
+        stripSelection = selection
+        touch()
+    }
+
+    /// Dragging the selection's start handle onto a finalized word.
+    public func moveSelectionStart(to word: StripWord) {
+        guard var selection = stripSelection, let source = word.source else { return }
+        selection.moveStart(to: source)
+        stripSelection = selection
+    }
+
+    /// Dragging the selection's end handle onto a finalized word.
+    public func moveSelectionEnd(to word: StripWord) {
+        guard var selection = stripSelection, let source = word.source else { return }
+        selection.moveEnd(to: source)
+        stripSelection = selection
+    }
+
+    public func cancelSelection() {
+        stripSelection = nil
+    }
+
+    /// The selected words as the strip shows them, without punctuation at either end: "vein on" from "vein on the rug."
+    /// Lines are joined with a space, and punctuation between them stays: "rug. Fireball".
+    public var selectedText: String? {
+        guard let selection = stripSelection else { return nil }
+        var parts: [Substring] = []
+        for lineID in selection.first.lineID...selection.last.lineID {
+            guard let line = transcript.line(id: lineID) else { return nil }
+            let text = line.segment.text
+            let ranges = StripWords.wordRanges(in: text)
+            let start = lineID == selection.first.lineID ? selection.first.index : 0
+            let end = lineID == selection.last.lineID ? selection.last.index : ranges.count - 1
+            guard start <= end, end < ranges.count else { return nil }
+            parts.append(text[ranges[start].lowerBound..<ranges[end].upperBound])
+        }
+        return parts.joined(separator: " ").trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+    }
+
+    /// What the correction picker suggests before anything is typed: up to three card terms that are closest to
+    /// the selection, then terms surfaced in the last five minutes, newest first. No term appears twice.
+    public func correctionSuggestions(for text: String) -> [TermKey] {
+        let at = now()
+        let recent = (feed.heard + feed.pinned)
+            .filter { $0.heardCount > 0 && at.timeIntervalSince($0.lastSurfacedAt) <= 300 }
+            .sorted { $0.lastSurfacedAt > $1.lastSurfacedAt }
+            .flatMap { item -> [TermKey] in
+                guard case .terms(let keys) = item.id else { return [] }
+                return keys.sorted()
+            }
+        var seen = Set<TermKey>()
+        return (library.index.closestCardTerms(to: text, limit: 3) + recent).filter { seen.insert($0).inserted }
+    }
+
+    /// After a correction is saved and the library includes it: the selection ends, and the term appears at the
+    /// top of the feed, open in the reader, as if it had just been heard.
+    public func showCorrected(_ term: TermKey) {
+        stripSelection = nil
+        guard library.entry(for: term) != nil else { return }
+        feed.reveal([term], displaySize: library.displaySize(for: term), at: now())
     }
 
     // MARK: Pins

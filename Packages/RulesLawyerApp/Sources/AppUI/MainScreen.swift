@@ -5,6 +5,12 @@ import SwiftUI
 import UIKit
 #endif
 
+/// The phrase the correction picker was opened for.
+private struct CorrectionPhrase: Identifiable {
+    let id = UUID()
+    let text: String
+}
+
 struct MainScreen: View {
     let session: SessionModel
     let packs: PackManager
@@ -15,6 +21,7 @@ struct MainScreen: View {
     @State private var showingSettings = false
     @State private var contentFrame = CGRect.zero
     @State private var searchText = ""
+    @State private var correctionPhrase: CorrectionPhrase?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -43,13 +50,21 @@ struct MainScreen: View {
             }
             .animation(.default, value: session.muteToast)
             if showLiveTranscript {
-                TranscriptStripView(session: session)
+                TranscriptStripView(session: session) { correctionPhrase = CorrectionPhrase(text: $0) }
             }
         }
         #if canImport(UIKit)
-        .background { TouchObserver(region: contentFrame) { session.touch() } }
+        .background {
+            TouchObserver(region: contentFrame) {
+                session.touch()
+                if correctionPhrase == nil { session.cancelSelection() }
+            }
+        }
         #endif
         .sheet(isPresented: $showingSettings) { SettingsView(session: session, packs: packs) }
+        .sheet(item: $correctionPhrase, onDismiss: { session.cancelSelection() }) { phrase in
+            CorrectionPickerView(session: session, packs: packs, phrase: phrase.text)
+        }
         .modifier(PackNoticePresenter(packs: packs, isActive: !showingSettings))
         .task {
             while !Task.isCancelled {

@@ -55,6 +55,7 @@ import Testing
         #expect(words.dropFirst().allSatisfy { $0.runs == [StripRun($0.text, .volatile)] })
         #expect(words.dropFirst().map(\.id) == ["volatile/0", "volatile/1", "volatile/2"])
         #expect(words.map(\.isInProgress) == [false, true, true, true])
+        #expect(words.map(\.source) == [StripWord.Source(lineID: 0, index: 0), nil, nil, nil])
     }
 
     @Test func matchedInProgressWordsAreHighlighted() {

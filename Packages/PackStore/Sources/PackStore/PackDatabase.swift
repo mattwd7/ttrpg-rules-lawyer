@@ -30,7 +30,7 @@ public enum PackStoreError: Error, Equatable {
     case builtInPack(id: String)
 }
 
-/// Packs, their entries, and the user's pins and mutes, in one SQLite database.
+/// Packs, their entries, and the user's pins, mutes, and corrections, in one SQLite database.
 /// Priority is a number per pack: lower comes first, and the first pack wins when two share a term.
 public final class PackDatabase: Sendable {
     let queue: DatabaseQueue
@@ -270,6 +270,16 @@ public final class PackDatabase: Sendable {
                 t.column("normalizedName")
                 t.column("normalizedAliases")
                 t.column("body")
+            }
+        }
+        // `createdAt` is seconds since 2001, so a saved date reads back exactly.
+        migrator.registerMigration("v3-corrections") { db in
+            try db.create(table: "correction") { t in
+                t.column("phrase", .text).notNull()
+                t.column("category", .text).notNull()
+                t.column("normalizedName", .text).notNull()
+                t.column("createdAt", .double).notNull()
+                t.primaryKey(["phrase", "category", "normalizedName"])
             }
         }
         return migrator

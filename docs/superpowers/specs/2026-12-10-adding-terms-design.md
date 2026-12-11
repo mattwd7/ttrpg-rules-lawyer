@@ -46,13 +46,16 @@ Any entry in any pack, the bundled SRD included, can be edited. Editing an entry
 This replaces steps 1–3 of "Creating one from the strip" in the live transcript spec and adds a second action.
 
 - **Long-press a word** to select it with drag handles.
-  - Dragging a handle takes in neighboring words ("tol the dead"). So does tapping a word of the same line. Tapping a word of another line cancels.
-  - A selection stays within one finalized line. In-progress text can't be selected.
+  - Dragging a handle takes in neighboring words ("tol the dead"). So does tapping a word: the selection extends to it. Tapping a word inside the selection makes it the new end.
+  - A handle stops at the strip's edge. Dragging past it selects up to the top or bottom visible row, not into rows scrolled out of view.
+  - A selection can span finalized lines. The strip runs lines together, and the transcriber often ends a line at a pause, not at the end of a sentence. So a period is no barrier. The selected text keeps the punctuation in between ("vein. On"), and the saved phrase drops it ("vein on"). (Updated 2026-12-11: a selection used to stay within one finalized line, and tapping a word of another line cancelled it.)
+  - In-progress text can't be selected. Tapping it cancels the selection.
   - Lines the user has scrolled back to are selectable.
+  - The selection ends when its first line leaves the strip (after three minutes).
 - **While a selection is active,** the strip stops following new text and holds its position. New words keep arriving below. The touch freezes the feed, like any touch.
 - **An action bar shows as soon as a word is selected:**
   - **Treat as…** opens the term picker, as designed in the live transcript spec: suggestions, the common-word and "already matches" warnings, and the wake-phrase hard rule.
-  - **New term…** opens the entry form with the name set to the selected text as it appears in the strip.
+  - **New term…** opens the entry form with the name set to the selected text as it appears in the strip. (Open for the My Entries plan: a selection across lines can read "vein. On", so the plan decides whether the prefilled name drops punctuation in the middle.)
   - Tapping outside cancels, and the strip resumes following.
 - **Safety nets for choosing the wrong action:**
   - When the **Treat as…** search finds nothing, its empty state offers **New term "tol the dead"**.
@@ -88,7 +91,7 @@ One form handles adding, editing, and overriding. It opens as a sheet over the m
 
 - It appears only when the form came from the strip and the normalized name no longer equals the normalized selection.
 - It reads **Also match what was heard: "tol the dead"** and is on by default.
-- If the heard text triggers the common-word warning ("'vein' is a common word…"), the warning shows under the checkbox.
+- If the heard text triggers the common-word warning ("'fire' is a common word…"), the warning shows under the checkbox.
 - If it's checked on save, a correction from the heard text to the new term is stored.
 - The wake-phrase hard rule applies. If the heard text contains the wake phrase, the checkbox is hidden.
 

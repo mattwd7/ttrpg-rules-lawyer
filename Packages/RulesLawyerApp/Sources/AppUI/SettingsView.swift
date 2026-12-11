@@ -1,7 +1,7 @@
 import LiveSession
 import SwiftUI
 
-/// Settings: Listening and Content packs. The other sections arrive with the settings step.
+/// Settings: Listening, and Content with packs and corrections. The other sections arrive with the settings step.
 struct SettingsView: View {
     let session: SessionModel
     let packs: PackManager
@@ -33,6 +33,8 @@ struct SettingsView: View {
                 Section("Content") {
                     NavigationLink("Content packs") { PackListView(packs: packs) }
                         .accessibilityIdentifier("contentPacksLink")
+                    NavigationLink("Corrections") { CorrectionsListView(session: session, packs: packs) }
+                        .accessibilityIdentifier("correctionsLink")
                 }
             }
             .navigationTitle("Settings")

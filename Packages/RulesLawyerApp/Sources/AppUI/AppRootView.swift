@@ -87,7 +87,7 @@ enum AppLaunch {
             } else {
                 engine = AppleSpeechEngine.preferred(contextualStrings: SpeechHints.contextualStrings)
             }
-            let library = ContentLibrary(packs: try database.enabledPacks())
+            let library = ContentLibrary(packs: try database.enabledPacks(), corrections: try database.corrections())
             let session = SessionModel(library: library, engine: engine, preferences: preferences, chime: Chime.play)
             return LaunchedApp(session: session, packs: PackManager(database: database, session: session))
         }

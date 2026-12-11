@@ -65,4 +65,44 @@ import TermMatcher
         buffer.showPreview(preview)
         #expect(buffer.volatile?.highlights == [])
     }
+
+    @Test func lineIDsIncreaseAndOutliveOlderLines() {
+        var buffer = TranscriptBuffer(window: 10)
+        buffer.append(segment("one"), at: at(0))
+        buffer.append(segment("two"), at: at(0))
+        buffer.append(segment("three"), at: at(11))
+        #expect(buffer.lines.map(\.id) == [2])
+        #expect(buffer.line(id: 2)?.segment.text == "three")
+        #expect(buffer.line(id: 0) == nil)
+    }
+
+    @Test func rehighlightAddsNewTermsAndKeepsWakeAndAsked() {
+        let bane = TermKey(category: .spell, name: "Bane")
+        let light = TermKey(category: .spell, name: "Light")
+        let text = "Rules lawyer, light, then vein on"
+        let wake = Highlight(range: text.range(of: "Rules lawyer")!, kind: .wake, keys: [])
+        let asked = Highlight(range: text.range(of: "light")!, kind: .asked, keys: [light])
+        var buffer = TranscriptBuffer()
+        buffer.append(ProcessedSegment(text: text, detections: [.asked(keys: [light])], highlights: [wake, asked]), at: at(0))
+
+        buffer.rehighlight { text in [
+            Highlight(range: text.range(of: "vein on")!, kind: .card, keys: [bane]),
+            Highlight(range: text.range(of: "light")!, kind: .chip, keys: [light]),
+            Highlight(range: text.range(of: "Rules")!, kind: .wake, keys: []),
+        ] }
+
+        let line = buffer.lines[0]
+        #expect(line.id == 0)
+        #expect(line.segment.detections == [.asked(keys: [light])])
+        #expect(line.segment.highlights == [wake, asked, Highlight(range: text.range(of: "vein on")!, kind: .card, keys: [bane])])
+    }
+
+    @Test func rehighlightDropsTermsThatNoLongerMatch() {
+        let text = "I cast fireball"
+        let fireball = Highlight(range: text.range(of: "fireball")!, kind: .card, keys: [TermKey(category: .spell, name: "Fireball")])
+        var buffer = TranscriptBuffer()
+        buffer.append(ProcessedSegment(text: text, detections: [], highlights: [fireball]), at: at(0))
+        buffer.rehighlight { _ in [] }
+        #expect(buffer.lines[0].segment.highlights == [])
+    }
 }

@@ -61,6 +61,19 @@ public struct PhraseIndex: Sendable {
         return (earliest...range.lowerBound).contains { phraseStarts.contains(tokens[$0...].joined(separator: " ")) }
     }
 
+    /// Card terms whose names or aliases are closest to `phrase` by edit distance, nearest first, ties by key.
+    /// The correction picker suggests these for a misheard selection.
+    public func closestCardTerms(to phrase: String, limit: Int) -> [TermKey] {
+        let target = Normalizer.normalize(phrase)
+        guard !target.isEmpty, limit > 0 else { return [] }
+        let ranked: [(distance: Int, key: TermKey)] = terms.values.compactMap { term in
+            guard term.displaySize == .card,
+                  let distance = term.fuzzyPhrases.map({ Fuzzy.editDistance(target, $0) }).min() else { return nil }
+            return (distance, term.key)
+        }
+        return ranked.sorted { ($0.distance, $0.key) < ($1.distance, $1.key) }.prefix(limit).map(\.key)
+    }
+
     public func matches(in tokens: [String], fuzzy scope: FuzzyScope) -> [PhraseMatch] {
         var candidates: [PhraseMatch] = []
         for start in tokens.indices {

@@ -12,6 +12,7 @@ let package = Package(
         .package(path: "../RulesLawyerCore"),
         .package(path: "../Listening"),
         .package(path: "../PackStore"),
+        .package(url: "https://github.com/groue/GRDB.swift", exact: "7.12.1"),
     ],
     targets: [
         .target(
@@ -22,7 +23,8 @@ let package = Package(
                 .product(name: "Feed", package: "RulesLawyerCore"),
                 .product(name: "Listening", package: "Listening"),
                 .product(name: "PackStore", package: "PackStore"),
-            ]
+            ],
+            resources: [.copy("Resources/everyday-words-en.txt")]
         ),
         .target(
             name: "AppUI",
@@ -38,6 +40,7 @@ let package = Package(
             name: "LiveSessionTests",
             dependencies: [
                 "LiveSession",
+                .product(name: "GRDB", package: "GRDB.swift"),
                 .product(name: "RulesContent", package: "RulesLawyerCore"),
                 .product(name: "TermMatcher", package: "RulesLawyerCore"),
                 .product(name: "Feed", package: "RulesLawyerCore"),
@@ -45,6 +48,6 @@ let package = Package(
                 .product(name: "PackStore", package: "PackStore"),
             ]
         ),
-        .testTarget(name: "AppUITests", dependencies: ["AppUI"]),
+        .testTarget(name: "AppUITests", dependencies: ["AppUI", "LiveSession"]),
     ]
 )

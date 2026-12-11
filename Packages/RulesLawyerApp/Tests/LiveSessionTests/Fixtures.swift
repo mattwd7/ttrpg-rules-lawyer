@@ -15,7 +15,7 @@ enum Fixtures {
         Entry(id: "stunned", name: "Stunned", category: .condition, body: "Dazed.", displaySize: .card),
     ])
 
-    static let library = ContentLibrary(packs: [pack])
+    static let library = ContentLibrary(packs: [pack], corrections: [])
 
     static let start = Date(timeIntervalSinceReferenceDate: 1_000_000)
 

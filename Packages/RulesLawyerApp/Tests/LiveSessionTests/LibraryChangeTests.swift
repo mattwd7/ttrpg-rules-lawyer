@@ -19,11 +19,11 @@ import Testing
     /// The test pack without one of its entries.
     func library(without removed: TermKey, plus extra: [Pack] = []) -> ContentLibrary {
         let entries = Fixtures.pack.entries.filter { $0.termKey != removed }
-        return ContentLibrary(packs: extra + [Pack(id: "test", name: "Test", version: 1, ruleset: "5e-2014", entries: entries)])
+        return ContentLibrary(packs: extra + [Pack(id: "test", name: "Test", version: 1, ruleset: "5e-2014", entries: entries)], corrections: [])
     }
 
     @Test func eachTermListsEveryPacksVersionHighestPriorityFirst() {
-        let library = ContentLibrary(packs: [homebrew, Fixtures.pack])
+        let library = ContentLibrary(packs: [homebrew, Fixtures.pack], corrections: [])
         #expect(library.sources(for: Fixtures.fireball).map(\.packName) == ["Homebrew", "Test"])
         #expect(library.entry(for: Fixtures.fireball)?.body == "Homebrew boom.")
         #expect(library.sources(for: Fixtures.stunned).map(\.packID) == ["test"])
@@ -66,7 +66,7 @@ import Testing
         session.handle(.finalized("Fireball"))
         session.handle(.finalized("Fireball"))
         session.pin(.terms([Fixtures.fireball]))
-        session.replaceLibrary(ContentLibrary(packs: [homebrew, Fixtures.pack]))
+        session.replaceLibrary(ContentLibrary(packs: [homebrew, Fixtures.pack], corrections: []))
         #expect(session.feed.pinned.map(\.heardCount) == [2])
         #expect(session.feed.heard.isEmpty)
     }

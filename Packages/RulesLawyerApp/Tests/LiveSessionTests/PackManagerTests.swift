@@ -1,5 +1,6 @@
 import Foundation
-import PackStore
+import GRDB
+@testable import PackStore
 import RulesContent
 import Testing
 @testable import LiveSession
@@ -15,7 +16,7 @@ import Testing
     init() throws {
         database = try PackDatabase.inMemory()
         try database.installBuiltIn(Self.data(Fixtures.pack))
-        session = SessionModel(library: ContentLibrary(packs: try database.enabledPacks()), engine: DrivenEngine(), sleep: { _ in })
+        session = SessionModel(library: ContentLibrary(packs: try database.enabledPacks(), corrections: []), engine: DrivenEngine(), sleep: { _ in })
         manager = PackManager(database: database, session: session)
     }
 
@@ -130,6 +131,58 @@ import Testing
     @Test func searchIncludesMutedTerms() {
         session.mute([Fixtures.fireball])
         #expect(manager.search("fireball") == [Fixtures.fireball])
+    }
+
+    @Test func aSavedCorrectionMatchesAndShowsItsTerm() {
+        manager.addCorrection("Vein on", for: Fixtures.stunned, at: Fixtures.start)
+        #expect(manager.corrections == [Correction(phrase: "vein on", term: Fixtures.stunned, createdAt: Fixtures.start)])
+        #expect(try! database.corrections() == manager.corrections)
+        #expect(session.feed.heard.map(\.id) == [.terms([Fixtures.stunned])])
+        #expect(session.feed.selection == .terms([Fixtures.stunned]))
+
+        session.clearFeed()
+        session.handle(.finalized("I cast vein on the rug."))
+        #expect(session.feed.heard.map(\.id) == [.terms([Fixtures.stunned])])
+    }
+
+    @Test func aCorrectionThatFailsToSaveShowsNoTerm() throws {
+        try database.queue.write { db in
+            try db.execute(sql: "CREATE TRIGGER refuse BEFORE INSERT ON correction BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+        }
+        manager.addCorrection("vein on", for: Fixtures.stunned)
+        guard case .failed(let message) = manager.notice else {
+            Issue.record("Expected a failed notice, got \(String(describing: manager.notice))")
+            return
+        }
+        #expect(message.contains("disk full"))
+        #expect(session.feed.heard.isEmpty)
+        #expect(session.feed.selection == nil)
+        #expect(manager.corrections.isEmpty)
+    }
+
+    @Test func deletingACorrectionStopsItMatching() {
+        manager.addCorrection("vein on", for: Fixtures.stunned)
+        manager.deleteCorrection(manager.corrections[0])
+        #expect(manager.corrections.isEmpty)
+        session.clearFeed()
+        session.handle(.finalized("I cast vein on the rug."))
+        #expect(session.feed.heard.isEmpty)
+    }
+
+    @Test func aCorrectionIsInactiveWhileItsPackIsOffAndSurvivesUpdates() {
+        manager.importPack(Self.data(Self.homebrew()))
+        manager.addCorrection("tol the dead", for: Self.tollTheDead.termKey)
+        manager.setEnabled(false, packID: "homebrew")
+        #expect(!session.library.isActive(manager.corrections[0]))
+        session.clearFeed()
+        session.handle(.finalized("tol the dead"))
+        #expect(session.feed.heard.isEmpty)
+
+        manager.setEnabled(true, packID: "homebrew")
+        manager.importPack(Self.data(Self.homebrew(version: 2)))
+        #expect(session.library.isActive(manager.corrections[0]))
+        session.handle(.finalized("tol the dead"))
+        #expect(session.feed.heard.map(\.id) == [.terms([Self.tollTheDead.termKey])])
     }
 
     @Test func noticesAndPackDetailsReadNaturally() {

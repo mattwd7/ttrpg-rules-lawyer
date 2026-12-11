@@ -221,4 +221,26 @@ func item(_ keys: TermKey...) -> FeedItemKey { .terms(Set(keys)) }
         #expect(feed.pinned.map(\.id) == [item(fireball)])
         #expect(feed.selection == nil)
     }
+
+    @Test func revealShowsAndOpensATermEvenWhileHeld() {
+        var feed = FeedModel()
+        feed.apply(heard(fireball), at: at(0))
+        feed.touch(at: at(1))
+        feed.reveal([help], displaySize: .chip, at: at(2))
+
+        #expect(feed.heard.map(\.id) == [item(help), item(fireball)])
+        #expect(feed.heard.first?.origin == .heard)
+        #expect(feed.selection == item(help))
+        #expect(feed.isFrozen)
+        #expect(feed.newCount == 0)
+    }
+
+    @Test func revealOfAnItemAlreadyInTheFeedMovesItUp() {
+        var feed = FeedModel()
+        feed.apply(heard(stunned), at: at(0))
+        feed.apply(heard(fireball), at: at(1))
+        feed.reveal([stunned], displaySize: .card, at: at(2))
+        #expect(feed.heard.map(\.id) == [item(stunned), item(fireball)])
+        #expect(feed.heard.first?.heardCount == 2)
+    }
 }

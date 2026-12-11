@@ -45,6 +45,14 @@ public struct FeedModel: Sendable {
         }
     }
 
+    /// Puts heard terms at the top of the feed and opens them, even while the feed is held.
+    /// Used right after the user saves a correction, so they see it work.
+    public mutating func reveal(_ keys: Set<TermKey>, displaySize: DisplaySize, at now: Date) {
+        guard !keys.isEmpty else { return }
+        surface(.heard(keys: keys, displaySize: displaySize), at: now)
+        selection = .terms(keys)
+    }
+
     public mutating func touch(at now: Date) {
         isFrozen = true
         lastTouchAt = now
