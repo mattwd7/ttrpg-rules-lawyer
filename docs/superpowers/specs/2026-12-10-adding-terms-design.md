@@ -46,11 +46,11 @@ Any entry in any pack, the bundled SRD included, can be edited. Editing an entry
 This replaces steps 1–3 of "Creating one from the strip" in the live transcript spec and adds a second action.
 
 - **Long-press a word** to select it with drag handles.
-  - Dragging a handle takes in neighboring words ("tol the dead").
+  - Dragging a handle takes in neighboring words ("tol the dead"). So does tapping a word of the same line. Tapping a word of another line cancels.
   - A selection stays within one finalized line. In-progress text can't be selected.
   - Lines the user has scrolled back to are selectable.
 - **While a selection is active,** the strip stops following new text and holds its position. New words keep arriving below. The touch freezes the feed, like any touch.
-- **Releasing shows an action bar:**
+- **An action bar shows as soon as a word is selected:**
   - **Treat as…** opens the term picker, as designed in the live transcript spec: suggestions, the common-word and "already matches" warnings, and the wake-phrase hard rule.
   - **New term…** opens the entry form with the name set to the selected text as it appears in the strip.
   - Tapping outside cancels, and the strip resumes following.
@@ -220,12 +220,12 @@ A future paid tier may include a monthly number of AI lookups instead of a user 
 
 ## Storage
 
-One new migration in `PackDatabase`:
+Each build step adds its own migration to `PackDatabase`: `v3-corrections` (step 5) creates the `correction` table, and My Entries (step 7) adds `pack.isEditable`.
 
 - **`pack.isEditable`** (boolean, default false). My Entries is the only row where it's true.
   - Every change to My Entries builds the whole `Pack` in memory, validates it with `PackValidator`, and reinstalls it through the existing storage path.
   - Imports whose `id` matches the editable pack are rejected.
-- **`correction` table:** `phrase` (normalized), `category`, `normalizedName`, and `createdAt`. The primary key is (`phrase`, `category`, `normalizedName`).
+- **`correction` table:** `phrase` (normalized), `category`, `normalizedName`, and `createdAt` (seconds since the reference date, so dates round-trip exactly). The primary key is (`phrase`, `category`, `normalizedName`).
 
 ## Matching changes
 
@@ -265,7 +265,7 @@ One new migration in `PackDatabase`:
   - "Rules Lawyer, gravel" resolves to Grappled.
   - Corrections get no derivatives.
 - **PackStore:**
-  - The migration runs on a database created by the current schema.
+  - Each migration runs on a database created by the schema before it.
   - A My Entries save round-trips.
   - Importing a file with the editable pack's id is rejected.
   - Corrections are unique.

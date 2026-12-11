@@ -38,6 +38,7 @@ Rules lookups during play (phone, browser, Google) interrupt the game's flow, es
 - The app bundles only SRD 5.1 content and includes the required CC-BY-4.0 attribution statement.
 - The app never hosts, links to, curates, or recommends third-party packs. Users are responsible for what they import.
 - Each pack's own license and attribution text is shown on the Attributions & licenses screen.
+- **Added 2026-12-10:** the screen also credits the everyday-word list used by correction warnings: wordfreq by Robyn Speer, CC BY-SA 4.0. See [corrections](2026-12-09-live-transcript-design.md#creating-one-from-the-strip).
 - Pre-public review items are listed under Risks and open questions.
 
 ## Scope
