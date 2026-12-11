@@ -150,4 +150,17 @@ func eventually(_ condition: () -> Bool) async {
         session.showNew()
         #expect(session.feed.heard.map(\.id) == [.terms([Fixtures.fireball])])
     }
+
+    @Test func resumeAutoDetectEndsTheHoldEarlyAndShowsQueuedTerms() {
+        let session = makeSession()
+        session.touch()
+        session.handle(.finalized("I cast fireball"))
+        #expect(session.feed.isFrozen)
+        #expect(session.feed.heard.isEmpty)
+
+        clock.advance(1)
+        session.resumeAutoDetect()
+        #expect(session.feed.isFrozen == false)
+        #expect(session.feed.heard.map(\.id) == [.terms([Fixtures.fireball])])
+    }
 }

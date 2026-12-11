@@ -99,6 +99,11 @@ struct MainScreen: View {
             ListeningIndicator(session: session)
             Spacer()
             SearchField(text: $searchText)
+            if session.feed.isFrozen {
+                Button("Resume auto-detect", systemImage: "waveform") { session.resumeAutoDetect() }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("resumeAutoDetectButton")
+            }
             if session.feed.newCount > 0 {
                 Button("↑ \(session.feed.newCount) new") { session.showNew() }
                     .buttonStyle(.bordered)

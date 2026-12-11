@@ -192,6 +192,11 @@ public final class SessionModel {
         feed.showNew()
     }
 
+    /// Ends a hold early, so the feed auto-populates again without waiting out the idle period.
+    public func resumeAutoDetect() {
+        feed.showNew()
+    }
+
     /// Removes everything except pinned items.
     public func clearFeed() {
         feed.clear()
