@@ -63,6 +63,15 @@ public struct FeedModel: Sendable {
         selection = key
     }
 
+    /// How much of the hold is left, from 1 (just touched) down to 0 (about to resume).
+    /// Nil when the feed isn't held.
+    public func holdRemainingFraction(at now: Date) -> Double? {
+        guard isFrozen, let lastTouchAt else { return nil }
+        guard resumeAfter > 0 else { return 0 }
+        let remaining = 1 - now.timeIntervalSince(lastTouchAt) / resumeAfter
+        return min(1, max(0, remaining))
+    }
+
     public mutating func tick(now: Date) {
         guard isFrozen, let lastTouchAt, now.timeIntervalSince(lastTouchAt) >= resumeAfter else { return }
         resume()

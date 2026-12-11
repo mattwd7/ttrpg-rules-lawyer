@@ -192,6 +192,11 @@ public final class SessionModel {
         feed.showNew()
     }
 
+    /// How much of the hold is left (1 down to 0), or nil when the feed isn't held.
+    public func holdRemainingFraction(at date: Date = Date()) -> Double? {
+        feed.holdRemainingFraction(at: date)
+    }
+
     /// Ends a hold early, so the feed auto-populates again without waiting out the idle period.
     public func resumeAutoDetect() {
         feed.showNew()

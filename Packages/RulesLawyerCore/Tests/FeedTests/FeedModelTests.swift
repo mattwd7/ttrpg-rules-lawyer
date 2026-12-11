@@ -77,6 +77,22 @@ func item(_ keys: TermKey...) -> FeedItemKey { .terms(Set(keys)) }
         #expect(feed.selection == item(stunned))
     }
 
+    @Test func holdRemainingFractionDrainsAndResetsOnTouch() {
+        var feed = FeedModel(resumeAfter: 20)
+        #expect(feed.holdRemainingFraction(at: at(0)) == nil)
+
+        feed.touch(at: at(0))
+        #expect(feed.holdRemainingFraction(at: at(0)) == 1)
+        #expect(feed.holdRemainingFraction(at: at(5)) == 0.75)
+        #expect(feed.holdRemainingFraction(at: at(40)) == 0)
+
+        feed.touch(at: at(10))
+        #expect(feed.holdRemainingFraction(at: at(10)) == 1)
+
+        feed.showNew()
+        #expect(feed.holdRemainingFraction(at: at(11)) == nil)
+    }
+
     @Test func touchingAgainExtendsTheFreeze() {
         var feed = FeedModel(resumeAfter: 20)
         feed.touch(at: at(0))
