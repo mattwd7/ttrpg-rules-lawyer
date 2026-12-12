@@ -4,7 +4,7 @@ A live 5E rules reference for the game table. Rules Lawyer sits on an iPad in th
 
 <video src="docs/media/demo.mp4" controls muted width="100%"></video>
 
-[Watch the demo video](docs/media/demo.mp4)
+[Watch the demo video](https://github.com/user-attachments/assets/60c1ec3e-695e-4870-b777-afbf3c617318)
 
 ## What it does
 
